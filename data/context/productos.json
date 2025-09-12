@@ -1,0 +1,74 @@
+{
+    "productos": [
+        {
+            "id": "CJ001",
+            "nombre": "Casaca de Jean Classic",
+            "descripcion": "Casaca de jean 100% algodón, diseño clásico con botones metálicos y bolsillos funcionales.",
+            "precio": 120.00,
+            "tallas": ["S", "M", "L", "XL"],
+            "colores": ["Azul oscuro", "Azul medio", "Negro"],
+            "categoria": "Casacas",
+            "stock": {
+                "Azul oscuro": {
+                    "S": 5,
+                    "M": 8,
+                    "L": 6,
+                    "XL": 4
+                },
+                "Azul medio": {
+                    "S": 3,
+                    "M": 7,
+                    "L": 4,
+                    "XL": 2
+                },
+                "Negro": {
+                    "S": 4,
+                    "M": 6,
+                    "L": 5,
+                    "XL": 3
+                }
+            }
+        },
+        {
+            "id": "PL001",
+            "nombre": "Polo Sport Premium",
+            "descripcion": "Polo deportivo de algodón pima, corte regular fit con detalles en el cuello.",
+            "precio": 49.90,
+            "tallas": ["S", "M", "L", "XL"],
+            "colores": ["Blanco", "Negro", "Gris", "Azul marino"],
+            "categoria": "Polos",
+            "stock": {
+                "Blanco": {
+                    "S": 10,
+                    "M": 12,
+                    "L": 8,
+                    "XL": 6
+                },
+                "Negro": {
+                    "S": 8,
+                    "M": 15,
+                    "L": 10,
+                    "XL": 5
+                }
+            }
+        },
+        {
+            "id": "JN001",
+            "nombre": "Jean Slim Fit Stretch",
+            "descripcion": "Jean elastizado de alta calidad, corte slim que se adapta perfectamente al cuerpo.",
+            "precio": 89.90,
+            "tallas": ["28", "30", "32", "34", "36"],
+            "colores": ["Azul oscuro", "Negro", "Gris"],
+            "categoria": "Jeans",
+            "stock": {
+                "Azul oscuro": {
+                    "28": 6,
+                    "30": 8,
+                    "32": 10,
+                    "34": 7,
+                    "36": 4
+                }
+            }
+        }
+    ]
+}

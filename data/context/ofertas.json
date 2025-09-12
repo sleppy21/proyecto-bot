@@ -1,0 +1,54 @@
+{
+    "ofertas_activas": [
+        {
+            "id": "OFE001",
+            "titulo": "2x1 en Polos",
+            "descripcion": "Lleva 2 polos seleccionados y paga solo el de mayor valor",
+            "fecha_inicio": "2025-09-01",
+            "fecha_fin": "2025-09-30",
+            "categorias_aplicables": ["Polos", "Camisetas"],
+            "condiciones": [
+                "Válido solo en productos seleccionados",
+                "No acumulable con otras promociones",
+                "Stock sujeto a disponibilidad"
+            ],
+            "productos_excluidos": ["PL001", "PL002"]
+        },
+        {
+            "id": "OFE002",
+            "titulo": "30% OFF en Casacas",
+            "descripcion": "Descuento especial en todas las casacas de temporada",
+            "fecha_inicio": "2025-09-10",
+            "fecha_fin": "2025-09-20",
+            "categorias_aplicables": ["Casacas"],
+            "condiciones": [
+                "Válido en todas las casacas",
+                "Descuento aplicado en caja",
+                "No acumulable con otras promociones"
+            ]
+        },
+        {
+            "id": "OFE003",
+            "titulo": "3x2 en Jeans",
+            "descripcion": "Lleva 3 jeans y paga solo 2 (se descuenta el de menor valor)",
+            "fecha_inicio": "2025-09-15",
+            "fecha_fin": "2025-09-25",
+            "categorias_aplicables": ["Jeans"],
+            "condiciones": [
+                "Válido en jeans seleccionados",
+                "El descuento se aplica al producto de menor valor",
+                "Promoción sujeta a stock disponible"
+            ]
+        }
+    ],
+    "proximas_ofertas": [
+        {
+            "id": "OFE004",
+            "titulo": "Black Friday",
+            "descripcion": "Hasta 50% de descuento en toda la tienda",
+            "fecha_inicio": "2025-11-29",
+            "fecha_fin": "2025-12-01",
+            "detalles_previos": "¡Prepárate para los mejores descuentos del año!"
+        }
+    ]
+}

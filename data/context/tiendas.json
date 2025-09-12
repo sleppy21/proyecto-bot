@@ -1,0 +1,48 @@
+{
+    "tiendas": [
+        {
+            "id": "T001",
+            "nombre": "Fashion Store Plaza Norte",
+            "direccion": "Av. Alfredo Mendiola 1400, Independencia",
+            "telefono": "01-523-4567",
+            "horario": {
+                "lunes_viernes": "10:00 AM - 9:00 PM",
+                "sabado": "10:00 AM - 9:00 PM",
+                "domingo": "11:00 AM - 8:00 PM"
+            },
+            "servicios": ["Cambios", "Devoluciones", "Sastrería", "Personal Shopper"],
+            "referencias": "Tercer nivel, al lado de las escaleras eléctricas centrales",
+            "coordenadas": {
+                "lat": "-11.9876",
+                "lng": "-77.0543"
+            }
+        },
+        {
+            "id": "T002",
+            "nombre": "Fashion Store Miraflores",
+            "direccion": "Av. Larco 1234, Miraflores",
+            "telefono": "01-445-6789",
+            "horario": {
+                "lunes_viernes": "10:00 AM - 9:00 PM",
+                "sabado": "10:00 AM - 9:00 PM",
+                "domingo": "11:00 AM - 8:00 PM"
+            },
+            "servicios": ["Cambios", "Devoluciones", "Sastrería", "Estacionamiento gratuito"],
+            "referencias": "A una cuadra del Parque Kennedy",
+            "coordenadas": {
+                "lat": "-12.1234",
+                "lng": "-77.0321"
+            }
+        }
+    ],
+    "medios_contacto": {
+        "central_telefonica": "01-500-0000",
+        "whatsapp": "+51 987 654 321",
+        "email": "atención@fashionstore.com",
+        "redes_sociales": {
+            "facebook": "FashionStorePeru",
+            "instagram": "@fashionstore_pe",
+            "twitter": "@FashionStorePE"
+        }
+    }
+}

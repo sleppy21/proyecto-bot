@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Asistente Virtual - Fashion Store</title>
+    <meta name="description" content="Asistente virtual para tienda de ropa: catálogo, precios, tallas, devoluciones y horarios." />
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+    <!-- Iconos de Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+
+    <style>
+        /* Estilos de respaldo en caso de que no cargue el CSS principal */
+        body { font-family: 'Inter', -apple-system, sans-serif; margin: 0; padding: 20px; }
+        .chat-container { max-width: 1000px; margin: 0 auto; background: white; border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.1); }
+        .chat-header { padding: 20px; border-bottom: 1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+        .chat-messages { padding: 20px; max-height: 60vh; overflow-y: auto; }
+        .chat-input { padding: 20px; border-top: 1px solid #e2e8f0; }
+        .message { margin-bottom: 15px; padding: 15px; border-radius: 10px; }
+        .bot { background: #f8fafc; }
+        .user { background: #3182ce; color: white; margin-left: auto; }
+        input[type="text"] { width: 100%; padding: 10px; border: 1px solid #e2e8f0; border-radius: 20px; }
+        button { padding: 10px 20px; background: #3182ce; color: white; border: none; border-radius: 20px; cursor: pointer; }
+        .store-info { font-size: 0.95rem; color:#475569; display:flex; gap:8px; align-items:center; }
+        .store-logo { color:#111827; }
+        .suggestions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+        .suggestion-chip { background:#eef2ff; border:none; padding:8px 12px; border-radius:16px; cursor:pointer; color:#1e293b; }
+    </style>
+</head>
+<body>
+    <main class="chat-container" role="main" aria-labelledby="chat-title">
+        <header class="chat-header" role="banner">
+            <div>
+                <h1 id="chat-title" style="margin:0;">Fashion Store Assistant</h1>
+                <div class="store-info" aria-hidden="false">
+                    <i class="fas fa-clock" aria-hidden="true"></i>
+                    <span>Abierto · 10:00 AM - 9:00 PM</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button id="theme-toggle" class="theme-toggle" aria-label="Cambiar tema">
+                    <i class="fas fa-moon"></i>
+                </button>
+                <div class="store-logo" aria-hidden="true">
+                    <i class="fas fa-tshirt fa-2x"></i>
+                </div>
+            </div>
+        </header>
+
+        <section class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+            <article class="message bot" role="article" aria-label="Mensaje del asistente">
+                <p>¡Hola! Soy el asistente virtual de Fashion Store. 👋</p>
+                <p>Puedo ayudarte con:</p>
+                <ul>
+                    <li><i class="fas fa-tag" aria-hidden="true"></i> Catálogo y precios actualizados</li>
+                    <li><i class="fas fa-ruler" aria-hidden="true"></i> Guía de tallas y disponibilidad</li>
+                    <li><i class="fas fa-exchange-alt" aria-hidden="true"></i> Política de devoluciones y cambios</li>
+                    <li><i class="fas fa-clock" aria-hidden="true"></i> Horarios y ubicación</li>
+                    <li><i class="fas fa-credit-card" aria-hidden="true"></i> Métodos de pago</li>
+                </ul>
+
+                <div class="suggestions" id="initial-suggestions" aria-label="Sugerencias rápidas">
+                    <button type="button" class="suggestion-chip" data-question="¿Qué ofertas tienen hoy?">¿Qué ofertas tienen hoy?</button>
+                    <button type="button" class="suggestion-chip" data-question="¿Cómo puedo hacer un cambio?">¿Cómo puedo hacer un cambio?</button>
+                    <button type="button" class="suggestion-chip" data-question="Ver catálogo de temporada">Ver catálogo de temporada</button>
+                </div>
+            </article>
+        </section>
+
+        <form id="chat-form" class="chat-input" role="form" aria-label="Enviar pregunta al asistente">
+            <div class="input-container" style="display:flex; gap:8px; align-items:center;">
+                <label for="user-input" class="sr-only" style="position:absolute;left:-9999px;">Escribe tu pregunta</label>
+                <input type="text" id="user-input" name="question" placeholder="Escribe tu pregunta aquí..." autocomplete="off" aria-label="Campo de pregunta" />
+                <button id="send-btn" type="submit" aria-label="Enviar pregunta">
+                    <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                    <span>Enviar</span>
+                </button>
+            </div>
+
+            <div id="quick-suggestions" class="suggestions" aria-hidden="false">
+                <!-- Sugerencias rápidas generadas por JS -->
+            </div>
+        </form>
+    </main>
+
+    <noscript>
+        <div style="max-width:1000px;margin:20px auto;padding:12px;background:#fff3cd;border:1px solid #ffeeba;border-radius:8px;">
+            <strong>Atención:</strong> Esta página necesita JavaScript para funcionar correctamente.
+        </div>
+    </noscript>
+
+    <script defer src="{{ url_for('static', filename='main.js') }}"></script>
+</body>
+</html>

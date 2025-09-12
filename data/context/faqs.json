@@ -1,0 +1,47 @@
+{
+    "preguntas_frecuentes": [
+        {
+            "categoria": "Productos",
+            "preguntas": [
+                {
+                    "pregunta": "¿Qué tallas tienen disponibles?",
+                    "respuesta": "En la mayoría de nuestras prendas manejamos tallas desde S hasta XL en ropa y desde 28 hasta 36 en pantalones. Cada producto tiene su tabla específica de tallas disponibles. 👕"
+                },
+                {
+                    "pregunta": "¿Los precios incluyen IGV?",
+                    "respuesta": "Sí, todos nuestros precios mostrados incluyen IGV. El precio que ves es el precio final que pagarás. 💳"
+                },
+                {
+                    "pregunta": "¿Hacen entregas a domicilio?",
+                    "respuesta": "¡Sí! Realizamos entregas a domicilio en toda la ciudad. El costo y tiempo de entrega varía según la zona. ¿Te gustaría conocer las tarifas para tu ubicación? 🚚"
+                }
+            ]
+        },
+        {
+            "categoria": "Pagos",
+            "preguntas": [
+                {
+                    "pregunta": "¿Qué métodos de pago aceptan?",
+                    "respuesta": "Aceptamos múltiples formas de pago:\n- Efectivo 💵\n- Tarjetas de crédito/débito 💳\n- Yape/Plin 📱\n- Transferencias bancarias 🏦"
+                },
+                {
+                    "pregunta": "¿Tienen opción de pago contra entrega?",
+                    "respuesta": "¡Sí! Ofrecemos pago contra entrega para pedidos dentro de la ciudad. Puedes pagar en efectivo o con tarjeta al recibir tu pedido. 🏠"
+                }
+            ]
+        },
+        {
+            "categoria": "Devoluciones",
+            "preguntas": [
+                {
+                    "pregunta": "¿Cuál es su política de devoluciones?",
+                    "respuesta": "Aceptamos devoluciones dentro de los primeros 15 días de la compra. La prenda debe estar sin usar, con etiquetas y en su empaque original. Para compras online el plazo es de 30 días. ↩️"
+                },
+                {
+                    "pregunta": "¿Cómo puedo hacer un cambio de talla?",
+                    "respuesta": "Los cambios de talla son gratuitos dentro de los primeros 15 días presentando el ticket de compra. Puedes acercarte a cualquiera de nuestras tiendas para realizar el cambio. 👕"
+                }
+            ]
+        }
+    ]
+}
