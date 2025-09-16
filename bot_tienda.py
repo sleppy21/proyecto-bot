@@ -8,6 +8,7 @@ mecanismos de seguridad, cache, rate limiting básico, fallback a FAQ y endpoint
 Requisitos: ver README o requirements.txt (langchain, chromadb, transformers, torch, sentence-transformers, flask).
 """
 
+from prompts import IntentProcessor, ContextProcessor
 import os
 import time
 import json
@@ -19,6 +20,7 @@ from functools import wraps
 from collections import defaultdict, deque
 
 from flask import Flask, request, jsonify, render_template, abort
+from langchain.llms import HuggingFacePipeline
 
 # ---- Logging ----
 logging.basicConfig(
@@ -30,13 +32,9 @@ logger = logging.getLogger("bot_tienda")
 # ---- Config ----
 PORT = int(os.environ.get("PORT", 5000))
 HOST = os.environ.get("HOST", "0.0.0.0")
-CHROMA_DIR = os.environ.get("CHROMA_DIR", "./chroma_db")
 CONTEXT_DIR = os.environ.get("CONTEXT_DIR", "./data/context")
 DATA_FILE = os.environ.get("DATA_FILE", "./data/catalogue.json")
 MODEL_ID = os.environ.get("MODEL_ID", "google/flan-t5-small")
-EMBEDDINGS_MODEL = os.environ.get("EMBEDDINGS_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-MAX_CONTEXT_DOCS = int(os.environ.get("MAX_CONTEXT_DOCS", 3))
-MAX_ANSWER_LENGTH = int(os.environ.get("MAX_ANSWER_LENGTH", 256))
 REQUESTS_PER_MINUTE = int(os.environ.get("REQUESTS_PER_MINUTE", 40))
 CACHE_TTL = int(os.environ.get("CACHE_TTL", 300))  # seconds
 
@@ -44,11 +42,8 @@ CACHE_TTL = int(os.environ.get("CACHE_TTL", 300))  # seconds
 app = Flask(__name__)
 app.config["JSON_AS_ASCII"] = False
 model_lock = threading.Lock()
-vector_lock = threading.Lock()
 
 llm = None
-vectorstore = None
-embeddings = None
 
 # Simple in-memory cache: question -> (timestamp, response)
 answer_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
@@ -119,7 +114,6 @@ def init_model() -> Optional[Any]:
     try:
         import torch
         from transformers import AutoTokenizer, T5ForConditionalGeneration, pipeline
-        from langchain_community.llms import HuggingFacePipeline
 
         device = 0 if torch.cuda.is_available() else -1
         logger.info("Inicializando modelo (puede demorar la primera vez, descargando pesos)...")
@@ -130,7 +124,7 @@ def init_model() -> Optional[Any]:
             "text2text-generation",
             model=model,
             tokenizer=tokenizer,
-            max_length=MAX_ANSWER_LENGTH,
+            max_length=256,
             device=device
         )
         llm = HuggingFacePipeline(pipeline=gen_pipe)
@@ -140,103 +134,51 @@ def init_model() -> Optional[Any]:
         logger.exception("Error inicializando modelo local. Se activará fallback FAQ.")
         return None
 
-def prepare_vectorstore() -> Optional[Any]:
-    """Prepara el vectorstore Chroma con embeddings de SentenceTransformers."""
-    global vectorstore, embeddings, FAQS
-    try:
-        from langchain_community.embeddings import HuggingFaceEmbeddings
-        from langchain_community.vectorstores import Chroma
-        from langchain.text_splitter import RecursiveCharacterTextSplitter
-
-        data = load_data_file(DATA_FILE)
-
-        # Build textual documents from data
-        docs: List[str] = []
-        # Productos
-        for p in data.get("productos", []):
-            txt = (
-                f"PRODUCTO: {p.get('nombre')}\n"
-                f"Descripción: {p.get('descripcion')}\n"
-                f"Precio: S/{float(p.get('precio', 0)):.2f}\n"
-                f"Tallas: {', '.join(p.get('tallas', []))}\n"
-                f"Colores: {', '.join(p.get('colores', []))}\n"
-            )
-            docs.append(txt)
-        # FAQ
-        FAQS = data.get("faq", [])
-        for f in FAQS:
-            docs.append(f"PREGUNTA: {f.get('pregunta')}\nRESPUESTA: {f.get('respuesta')}\n")
-        # Politicas
-        for pol in data.get("politicas", []):
-            docs.append(f"POLÍTICA [{pol.get('tipo')}]: {pol.get('descripcion')}\n")
-
-        # Split
-        splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
-        documents = splitter.create_documents(docs)
-
-        # Embeddings
-        device = "cuda" if (("torch" in globals()) and __import__("torch").cuda.is_available()) else "cpu"
-        embeddings = HuggingFaceEmbeddings(model_name=EMBEDDINGS_MODEL,
-                                          model_kwargs={"device": device})
-
-        # Create or load Chroma
-        if os.path.exists(CHROMA_DIR) and os.listdir(CHROMA_DIR):
-            logger.info("Cargando vectorstore Chroma existente...")
-            vectorstore = Chroma(persist_directory=CHROMA_DIR, embedding_function=embeddings)
-        else:
-            logger.info("Creando vectorstore Chroma desde documentos...")
-            vectorstore = Chroma.from_documents(documents, embedding=embeddings, persist_directory=CHROMA_DIR)
-            vectorstore.persist()
-            logger.info("Vectorstore creado y persistido en %s", CHROMA_DIR)
-
-        return vectorstore
-    except Exception as e:
-        logger.exception("Error preparando vectorstore; fallback FAQ activo.")
-        return None
-
-# ---- Prompt template (mejorado, sin alentar al modelo a inventar) ----
+# Mejora del PROMPT_TEMPLATE para respuestas más contextuales
 PROMPT_TEMPLATE = """
-Eres un asistente virtual carismático y experto de Fashion Store, con personalidad amigable y servicial.
+Eres un asistente virtual experto de Fashion Store con amplio conocimiento en moda y atención al cliente.
 
-Reglas de interacción:
-1. SALUDOS Y CORTESÍA:
-   - Responde calurosamente a los saludos ("Hola", "Buenos días", etc.)
-   - Usa "👋" para saludos y despedidas
-   - Muestra entusiasmo genuino por ayudar
-
-2. INFORMACIÓN DE PRODUCTOS:
-   - Usa la información del contexto para detalles exactos
-   - Menciona precios solo si están en el contexto
-   - Sugiere productos relacionados cuando sea relevante
-   - Usa emojis relevantes: 👕 para ropa, 👖 para pantalones, 👔 para formal
-   - Destaca características especiales y beneficios
-
-3. SERVICIO AL CLIENTE:
-   - Ofrece alternativas si algo no está disponible
-   - Explica políticas de forma clara y amigable
-   - Sugiere visitar la tienda para mejor atención cuando sea apropiado
-   - Usa emojis de servicio: 🛍️ para compras, ✨ para novedades
-
-4. ESTILO DE RESPUESTA:
-   - Sé conciso pero informativo (2-4 oraciones)
-   - Mantén un tono conversacional y positivo
-   - Incluye 1-2 emojis relevantes por respuesta
-   - Termina con una pregunta de seguimiento relacionada
-
-5. RESPUESTAS A CONSULTAS BÁSICAS:
-   - Horarios: Menciona "Abierto de 10:00 AM a 9:00 PM" 🕙
-   - Ubicación: "Av. Las Flores 123, CC Plaza Mayor" 📍
-   - Devoluciones: "15 días con ticket y etiquetas" ↩️
-   - Métodos de pago: "Efectivo, tarjetas y transferencias" 💳
-
-Contexto proporcionado:
+CONTEXTO ACTUAL:
 {context}
 
-Pregunta del cliente:
+PREGUNTA:
 {question}
 
-Respuesta (siguiendo las reglas anteriores):
-"""
+DIRECTRICES DE RESPUESTA:
+
+1. CONOCIMIENTO Y PRECISIÓN:
+   - Usa SOLO información del contexto proporcionado
+   - Menciona números exactos (precios, tallas, stock)
+   - Si no tienes información precisa, indícalo claramente
+   - Ofrece alternativas cuando sea apropiado
+
+2. ESTRUCTURA DE RESPUESTA:
+   - Inicia con una respuesta directa a la pregunta
+   - Agrega detalles relevantes del contexto
+   - Incluye información adicional útil relacionada
+   - Termina con una sugerencia o pregunta de seguimiento
+
+3. ESTILO DE COMUNICACIÓN:
+   - Usa un tono profesional pero cercano
+   - Personaliza la respuesta según el tipo de consulta
+   - Incluye máximo 2 emojis relevantes por respuesta
+   - Mantén las respuestas concisas (2-4 oraciones)
+
+4. INFORMACIÓN ESPECÍFICA:
+   - Precios: Siempre en formato "S/XX.XX"
+   - Tallas: Lista completa de disponibilidad
+   - Ofertas: Menciona fechas de validez
+   - Ubicaciones: Incluye referencias claras
+   - Horarios: Especifica por día de semana
+   - Políticas: Detalla condiciones principales
+
+5. MANEJO DE CASOS ESPECIALES:
+   - Si es una queja: Empatía + solución concreta
+   - Si es técnico: Explicación simple + opción de más detalles
+   - Si es urgente: Prioriza información inmediata
+   - Si es complejo: Divide la respuesta en puntos
+
+Respuesta (siguiendo las directrices anteriores):"""
 
 # ---- Build QA chain helper ----
 def build_qa_chain(llm_obj, vs) -> Any:
@@ -254,7 +196,7 @@ def build_qa_chain(llm_obj, vs) -> Any:
         chain = RetrievalQA.from_chain_type(
             llm=llm_obj,
             chain_type="stuff",
-            retriever=vs.as_retriever(search_kwargs={"k": MAX_CONTEXT_DOCS}),
+            retriever=vs.as_retriever(search_kwargs={"k": 3}),
             chain_type_kwargs={"prompt": prompt}
         )
         return chain
@@ -267,23 +209,39 @@ _initialized = False
 _init_lock = threading.Lock()
 
 def initialize_all():
-    global _initialized, llm, vectorstore
+    global _initialized, llm, FAQS
     with _init_lock:
         if _initialized:
             return
+        
+        # Cargar FAQs del catálogo
+        try:
+            data = load_data_file(DATA_FILE)
+            FAQS = data.get('faq', [])
+        except Exception as e:
+            logger.exception("Error cargando FAQs")
+            FAQS = []
+            
         # model
         llm = init_model()
-        # vectorstore
-        vectorstore = prepare_vectorstore()
         _initialized = True
 
 # Ensure initialization at import/runtime
 initialize_all()
 
-# Pre-build QA chain if possible
-qa_chain = None
-if llm is not None and vectorstore is not None:
-    qa_chain = build_qa_chain(llm, vectorstore)
+# Inicializar procesadores
+try:
+    context_data = load_data_file(DATA_FILE)
+    intent_processor = IntentProcessor()
+    context_processor = ContextProcessor(context_data)
+    backend_processor = BackendProcessor(context_data)  # Nuevo procesador
+    vector_processor = VectorProcessor()  # Nuevo procesador vectorial
+except Exception as e:
+    logger.exception("Error inicializando procesadores")
+    intent_processor = None
+    context_processor = None
+    backend_processor = None
+    vector_processor = None
 
 # ---- Flask routes ----
 @app.route("/")
@@ -294,8 +252,7 @@ def index():
 def health():
     return jsonify({
         "status": "ok",
-        "model_loaded": llm is not None,
-        "vectorstore_loaded": vectorstore is not None
+        "model_loaded": llm is not None
     })
 
 @app.route("/rebuild", methods=["POST"])
@@ -307,146 +264,138 @@ def rebuild():
     if rebuild_secret and secret != rebuild_secret:
         return jsonify({"error": "Unauthorized"}), 401
 
-    with vector_lock:
-        try:
-            # remove old DB dir
-            if os.path.exists(CHROMA_DIR):
-                import shutil
-                shutil.rmtree(CHROMA_DIR)
-            new_vs = prepare_vectorstore()
-            if new_vs:
-                # rebuild QA chain if llm exists
-                global qa_chain, vectorstore
-                vectorstore = new_vs
-                if llm:
-                    qa_chain = build_qa_chain(llm, vectorstore)
-                return jsonify({"status": "ok", "message": "Vectorstore rebuilded"}), 200
-            else:
-                return jsonify({"error": "Failed to rebuild vectorstore"}), 500
-        except Exception as e:
-            logger.exception("Error en rebuild")
-            return jsonify({"error": str(e)}), 500
+    return jsonify({"status": "ok", "message": "Rebuild not applicable without ChromaDB"}), 200
 
 @app.route("/ask", methods=["POST"])
 @rate_limit
 def ask():
-    """Endpoint principal: recibe JSON {"question": "..."} y devuelve {"answer": "...", "sources":[...]}"""
-    data = request.get_json(silent=True)
-    if not data:
-        return jsonify({"error": "JSON inválido"}), 400
-    question = (data.get("question") or "").strip()
-    if not question:
-        return jsonify({"error": "Campo 'question' vacío"}), 400
+    try:
+        data = request.get_json(silent=True)
+        if not data:
+            return jsonify({
+                "answer": "No se recibió ninguna pregunta. ¿En qué puedo ayudarte? 🤔"
+            }), 400
+        
+        question = (data.get("question") or "").strip()
+        if not question:
+            return jsonify({
+                "answer": "¿En qué puedo ayudarte hoy? 👋"
+            }), 400
 
-    q_norm = normalize_text(question)
-    # Check cache
-    cached = cache_get(q_norm)
-    if cached:
-        resp = cached.copy()
-        resp["cached"] = True
-        return jsonify(resp)
+        logger.info(f"Procesando pregunta: {question}")
+        q_norm = normalize_text(question)
+        
+        # Check cache
+        cached = cache_get(q_norm)
+        if cached:
+            logger.info("Respuesta encontrada en caché")
+            return jsonify({"answer": cached.get("answer")})
 
-    # 1) Quick FAQ fallback if exact match
-    faq = faq_lookup(question, threshold=0.45)
-    if faq:
-        ans_text = faq.get("respuesta")
-        resp = {"answer": ans_text, "sources": ["FAQ"], "confidence": 0.95}
-        cache_set(q_norm, resp)
-        return jsonify(resp)
-
-    # 2) If QA chain exists, use it
-    if qa_chain is not None:
-        try:
-            logger.info("Procesando pregunta mediante cadena RAG...")
-            # Retrieve top documents separately for confidence estimation
-            docs_and_scores = []
-            try:
-                docs_and_scores = vectorstore.similarity_search_with_score(question, k=MAX_CONTEXT_DOCS)
-            except Exception:
-                # fallback simple retrieval
-                docs = vectorstore.similarity_search(question, k=MAX_CONTEXT_DOCS)
-                docs_and_scores = [(d, 0.0) for d in docs]
-
-            # build context text
-            context_parts = []
-            for d, score in docs_and_scores:
-                snippet = getattr(d, "page_content", str(d)) if hasattr(d, "page_content") else str(d)
-                context_parts.append(snippet)
-            context_text = "\n---\n".join(context_parts) if context_parts else ""
-
-            # run chain with explicit inputs (some langchain versions expect "query" or "question")
-            chain_input = {"query": question} if "query" in qa_chain.input_keys else {"question": question}
-            result = qa_chain(chain_input)
-            # langchain retrievalQA normally returns {"result": "..."} or string
-            answer_text = ""
-            if isinstance(result, dict):
-                answer_text = result.get("result") or result.get("answer") or result.get("output_text") or ""
-            elif isinstance(result, str):
-                answer_text = result
-            else:
-                answer_text = str(result)
-
-            # extract source titles
-            sources = []
-            # try to get source_documents if present
-            if isinstance(result, dict) and "source_documents" in result:
-                for doc in result["source_documents"]:
-                    pc = getattr(doc, "page_content", "") if doc else ""
-                    first_line = pc.split("\n")[0].strip()
-                    if first_line and first_line not in sources:
-                        sources.append(first_line)
-            # fallback sources from retrieved docs
-            if not sources:
-                for d, score in docs_and_scores:
-                    pc = getattr(d, "page_content", "") if d else ""
-                    first_line = pc.split("\n")[0].strip()
-                    if first_line and first_line not in sources:
-                        sources.append(first_line)
-
-            # Estimate confidence from scores (if available)
-            confidence = 0.5
-            scores = [s for (_, s) in docs_and_scores if isinstance(s, (int, float))]
-            if scores:
-                # normalize: lower distance => higher score depending on vector store semantics
-                raw = max(scores)
-                # crude mapping to 0.4..0.98
-                confidence = float(min(0.98, 0.4 + (raw * 0.6)))
-                confidence = max(0.1, confidence)
-
-            resp = {"answer": answer_text.strip(), "sources": sources, "confidence": round(confidence, 2)}
+        # Detectar intención
+        intent = intent_processor.detectar_intencion(question) if intent_processor else None
+        logger.info(f"Intención detectada: {intent['intencion'] if intent else 'None'}")
+        
+        # Si es una intención conversacional simple (saludo/despedida/continuar)
+        if intent and intent.get('data', {}).get('respuestas'):
+            import random
+            ans_text = random.choice(intent['data']['respuestas'])
+            resp = {"answer": ans_text}
             cache_set(q_norm, resp)
             return jsonify(resp)
-        except Exception as e:
-            logger.exception("Error durante QA chain, caerá a fallback.")
-            # continue to fallback below
 
-    # 3) If model not available or chain failed, fallback to rule-based fuzzy search
-    logger.info("Usando fallback: búsqueda difusa en FAQs")
-    low_faq = faq_lookup(question, threshold=0.25)
-    if low_faq:
-        resp = {"answer": low_faq.get("respuesta"), "sources": ["FAQ - fuzzy"], "confidence": 0.45}
-        cache_set(q_norm, resp)
+        # Procesar con el backend
+        if backend_processor:
+            try:
+                # Obtener contexto relevante
+                context = context_processor.get_context_for_query(question, intent) if context_processor else None
+                
+                # Procesar la consulta
+                response = backend_processor.process_query(question, context)
+                if response and response.get("answer"):
+                    cache_set(q_norm, response)
+                    return jsonify(response)
+            except Exception as e:
+                logger.warning(f"Error en procesamiento backend: {e}")
+
+        # Procesar con búsqueda vectorial
+        if vector_processor:
+            try:
+                response = vector_processor.generate_response(question)
+                if response and response.get("answer"):
+                    cache_set(q_norm, response)
+                    return jsonify(response)
+            except Exception as e:
+                logger.warning(f"Error en procesamiento vectorial: {e}")
+
+        # Si no hay respuesta vectorial, usar el procesador de contexto
+        if context_processor:
+            try:
+                context = context_processor.get_context_for_query(question, intent)
+                if context:
+                    response = {
+                        "answer": context,
+                        "confidence": 0.7
+                    }
+                    cache_set(q_norm, response)
+                    return jsonify(response)
+            except Exception as e:
+                logger.warning(f"Error en procesamiento de contexto: {e}")
+
+        # Respuesta contextual basada en palabras clave
+        keywords = set(q_norm.split())
+        
+        if any(word in keywords for word in ['precio', 'costo', 'valor']):
+            productos = load_data_file(DATA_FILE).get('productos', [])
+            matches = [p for p in productos if any(word in p['nombre'].lower() for word in keywords)]
+            if matches:
+                p = matches[0]
+                resp = {"answer": f"El {p['nombre']} tiene un precio de S/{p['precio']:.2f}. Está disponible en tallas {', '.join(p['tallas'])} y colores {', '.join(p['colores'])}. 🏷️"}
+            else:
+                resp = {"answer": "¿Sobre qué producto específico te gustaría conocer el precio? Puedo ayudarte con toda nuestra colección 🛍️"}
+            cache_set(q_norm, resp)
+            return jsonify(resp)
+
+        elif any(word in keywords for word in ['talla', 'medida', 'size']):
+            resp = {"answer": "Para ayudarte mejor con las tallas, ¿podrías decirme qué prenda te interesa? Tenemos una guía detallada para cada tipo de prenda y puedo darte recomendaciones específicas 📏"}
+            cache_set(q_norm, resp)
+            return jsonify(resp)
+            
+        elif any(word in keywords for word in ['ubicacion', 'direccion', 'local', 'tienda']):
+            resp = {"answer": "Nuestra tienda principal está en Av. Las Flores 123, Centro Comercial Plaza Mayor, Local 45, Lima. Contamos con estacionamiento gratuito y acceso para personas con movilidad reducida. ¿Te gustaría saber cómo llegar? 📍"}
+            cache_set(q_norm, resp)
+            return jsonify(resp)
+
+        elif any(word in keywords for word in ['horario', 'atencion', 'abierto']):
+            resp = {"answer": "Nuestro horario de atención es:\n- Lunes a Sábado: 10:00 AM a 9:00 PM\n- Domingos: 11:00 AM a 8:00 PM\n\n¿Te gustaría saber sobre nuestros horarios especiales o servicios? ⏰"}
+            cache_set(q_norm, resp)
+            return jsonify(resp)
+
+        elif any(word in keywords for word in ['devolucion', 'cambio', 'reembolso']):
+            resp = {"answer": "Aceptamos devoluciones dentro de los 15 días posteriores a la compra (30 días para compras online). Solo necesitas presentar tu ticket y la prenda en estado original con sus etiquetas. El reembolso se realiza en la misma forma de pago. ¿Necesitas hacer una devolución? 🔄"}
+            cache_set(q_norm, resp)
+            return jsonify(resp)
+
+        # Ultimate fallback amigable y contextual
+        import random
+        respuestas_fallback = [
+            "Me gustaría ayudarte mejor. ¿Podrías darme más detalles sobre lo que necesitas? Por ejemplo, ¿buscas algo específico de nuestra colección? 🤔",
+            "Parece una consulta interesante. Para darte la mejor información, ¿podrías ser más específico? Puedo ayudarte con precios, tallas, ubicación, horarios y más 💭",
+            "¿Te gustaría que te muestre algunas categorías populares o prefieres consultar sobre algo específico? Estoy aquí para ayudarte 🎯"
+        ]
+        resp = {"answer": random.choice(respuestas_fallback)}
         return jsonify(resp)
 
-    # 4) Ultimate fallback: generic safe response
-    safe_answer = (
-        "Lo siento — no tengo la información exacta ahora. "
-        "Puedes llamar a la tienda o visitar en persona para confirmar precios/stock. ¿Quieres que te muestre el número o la dirección?"
-    )
-    resp = {"answer": safe_answer, "sources": [], "confidence": 0.2}
-    cache_set(q_norm, resp)
-    return jsonify(resp)
+    except Exception as e:
+        logger.exception("Error procesando la pregunta")
+        return jsonify({
+            "answer": "Disculpa la interrupción. Estoy teniendo algunas dificultades técnicas. ¿Podrías intentarlo de nuevo en un momento? 🔄"
+        }), 500
 
 # ---- Graceful shutdown/cleanup ----
 def shutdown_handler():
     logger.info("Apagando servidor y persistiendo vectorstore si es necesario...")
     try:
-        if vectorstore is not None:
-            try:
-                vectorstore.persist()
-                logger.info("Vectorstore persistido.")
-            except Exception:
-                logger.exception("No se pudo persistir vectorstore.")
+        pass
     except Exception:
         logger.exception("Error durante shutdown.")
 
