@@ -43,6 +43,12 @@ app = Flask(__name__)
 app.config["JSON_AS_ASCII"] = False
 model_lock = threading.Lock()
 
+# Sistema de bloqueo para prevenir procesamiento simultáneo
+processing_lock = threading.Lock()
+is_processing = False
+processing_start_time = None
+MAX_PROCESSING_TIME = 30  # segundos máximo de procesamiento
+
 llm = None
 
 # Simple in-memory cache: question -> (timestamp, response)
@@ -104,6 +110,36 @@ def cache_get(q: str) -> Optional[Dict[str, Any]]:
 def cache_set(q: str, resp: Dict[str, Any]):
     with cache_lock:
         answer_cache[q] = (time.time(), resp)
+
+# ---- Funciones de control de procesamiento ----
+def is_bot_processing() -> bool:
+    """Verifica si el bot está procesando una consulta actualmente."""
+    global is_processing, processing_start_time
+    with processing_lock:
+        # Verificar si hay un procesamiento colgado (timeout)
+        if is_processing and processing_start_time:
+            if time.time() - processing_start_time > MAX_PROCESSING_TIME:
+                logger.warning("Procesamiento colgado detectado, liberando bloqueo...")
+                is_processing = False
+                processing_start_time = None
+        return is_processing
+
+def start_processing() -> bool:
+    """Intenta iniciar el procesamiento. Retorna True si se pudo iniciar."""
+    global is_processing, processing_start_time
+    with processing_lock:
+        if is_processing:
+            return False
+        is_processing = True
+        processing_start_time = time.time()
+        return True
+
+def finish_processing():
+    """Marca el procesamiento como finalizado."""
+    global is_processing, processing_start_time
+    with processing_lock:
+        is_processing = False
+        processing_start_time = None
 
 # ---- Model and Vectorstore initialization ----
 def init_model() -> Optional[Any]:
@@ -269,6 +305,22 @@ def rebuild():
 @app.route("/ask", methods=["POST"])
 @rate_limit
 def ask():
+    # Verificar si el bot ya está procesando una consulta
+    if is_bot_processing():
+        logger.info("Solicitud rechazada: bot ocupado procesando otra consulta")
+        return jsonify({
+            "answer": "Estoy procesando tu consulta anterior, por favor espera un momento... ⏳",
+            "processing": True
+        }), 200
+    
+    # Intentar iniciar el procesamiento
+    if not start_processing():
+        logger.info("No se pudo iniciar el procesamiento: bot ocupado")
+        return jsonify({
+            "answer": "Estoy ocupado en este momento, por favor intenta de nuevo en unos segundos... ⏳",
+            "processing": True
+        }), 200
+
     try:
         data = request.get_json(silent=True)
         if not data:
@@ -390,6 +442,11 @@ def ask():
         return jsonify({
             "answer": "Disculpa la interrupción. Estoy teniendo algunas dificultades técnicas. ¿Podrías intentarlo de nuevo en un momento? 🔄"
         }), 500
+    
+    finally:
+        # Siempre liberar el bloqueo al finalizar
+        finish_processing()
+        logger.info("Procesamiento finalizado, bloqueo liberado")
 
 # ---- Graceful shutdown/cleanup ----
 def shutdown_handler():
