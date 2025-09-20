@@ -19,7 +19,7 @@ class IntentProcessor:
         'saludo': {
             'patrones': [
                 'hola', 'buenos días', 'buenas tardes', 'buenas noches',
-                'hi', 'que tal', 'saludos', 'hey'
+                'hi', 'que tal', 'saludos', 'hey', 'buenas'
             ],
             'respuestas': [
                 "¡Hola! Soy tu asistente de Fashion Store. ¿En qué puedo ayudarte hoy? 👋",
@@ -31,7 +31,7 @@ class IntentProcessor:
         'despedida': {
             'patrones': [
                 'adios', 'chau', 'hasta luego', 'bye', 'gracias', 
-                'nos vemos', 'hasta pronto'
+                'nos vemos', 'hasta pronto', 'adiós'
             ],
             'respuestas': [
                 "¡Hasta pronto! Fue un placer ayudarte. ¡Vuelve cuando quieras! 👋",
@@ -43,7 +43,7 @@ class IntentProcessor:
         'continuar': {
             'patrones': [
                 '@agent continuar', '@agent Continuar', 'continuar', 'seguir',
-                'desea continuar', 'quiere continuar'
+                'desea continuar', 'quiere continuar', 'sigue', 'más'
             ],
             'respuestas': [
                 "¡Por supuesto! Continuemos con nuestra conversación. ¿En qué estábamos? 💬",
@@ -55,21 +55,30 @@ class IntentProcessor:
         'consultaPrecio': {
             'patrones': [
                 'precio', 'cuanto cuesta', 'valor', 'costo', 'cuanto vale',
-                'cuanto es'
+                'cuanto es', 'precios', 'cuánto', 'vale'
             ],
             'contexto_requerido': ['productos', 'ofertas']
         },
         'consultaStock': {
             'patrones': [
-                'hay', 'tienen', 'disponible', 'stock', 'queda', 'talla'
+                'hay', 'tienen', 'disponible', 'stock', 'queda', 'talla',
+                'disponibilidad', 'existe', 'tengo'
             ],
             'contexto_requerido': ['productos']
         },
         'consultaUbicacion': {
             'patrones': [
-                'donde', 'ubicacion', 'direccion', 'tienda', 'local'
+                'donde', 'ubicacion', 'direccion', 'tienda', 'local',
+                'ubicación', 'dirección', 'encuentro'
             ],
             'contexto_requerido': ['tiendas']
+        },
+        'consultaOfertas': {
+            'patrones': [
+                'ofertas', 'descuentos', 'promociones', 'oferta', 'descuento',
+                'promoción', 'rebajas', 'liquidación', 'ver ofertas'
+            ],
+            'contexto_requerido': ['ofertas']
         }
     }
 
@@ -81,8 +90,14 @@ class IntentProcessor:
 
         for intencion, data in IntentProcessor.INTENCIONES.items():
             for patron in data['patrones']:
-                similitud = difflib.SequenceMatcher(None, texto, patron).ratio()
-                if similitud > max_similitud and similitud > 0.6:
+                # Búsqueda exacta primero
+                if patron in texto:
+                    similitud = 1.0 if patron == texto else 0.8
+                else:
+                    # Similitud por difflib
+                    similitud = difflib.SequenceMatcher(None, texto, patron).ratio()
+                
+                if similitud > max_similitud and similitud > 0.5:
                     max_similitud = similitud
                     mejor_match = {'intencion': intencion, 'data': data, 'similitud': similitud}
 
@@ -118,29 +133,35 @@ class ContextProcessor:
         sections = []
         
         if context_type == 'productos':
-            for producto in self.context_data.get('productos', {}).get('productos', []):
+            # Corregir acceso a productos - ahora accede directamente a la lista
+            productos = self.context_data.get('productos', [])
+            for producto in productos:
                 score = self._calculate_relevance(query, producto)
-                if score > 0.3:
+                if score > 0.2:
                     sections.append({
                         'text': self._format_product(producto),
                         'score': score
                     })
         
         elif context_type == 'ofertas':
-            for oferta in self.context_data.get('ofertas', {}).get('ofertas_activas', []):
+            # Corregir acceso a ofertas
+            ofertas = self.context_data.get('ofertas_actuales', [])
+            for oferta in ofertas:
                 score = self._calculate_relevance(query, oferta)
-                if score > 0.3:
+                if score > 0.2:
                     sections.append({
                         'text': self._format_offer(oferta),
                         'score': score
                     })
         
-        elif context_type == 'tiendas':
-            for tienda in self.context_data.get('tiendas', {}).get('tiendas', []):
-                score = self._calculate_relevance(query, tienda)
-                if score > 0.3:
+        elif context_type == 'faqs':
+            # Añadir manejo de FAQs
+            faqs = self.context_data.get('faq', [])
+            for faq in faqs:
+                score = self._calculate_relevance(query, faq)
+                if score > 0.2:
                     sections.append({
-                        'text': self._format_store(tienda),
+                        'text': self._format_faq(faq),
                         'score': score
                     })
 
@@ -156,13 +177,13 @@ class ContextProcessor:
             if isinstance(value, str):
                 item_words = set(value.lower().split())
                 common_words = query_words.intersection(item_words)
-                relevance += len(common_words) * 0.2
+                relevance += len(common_words) * 0.3
             elif isinstance(value, list):
                 for v in value:
                     if isinstance(v, str):
                         item_words = set(v.lower().split())
                         common_words = query_words.intersection(item_words)
-                        relevance += len(common_words) * 0.1
+                        relevance += len(common_words) * 0.2
 
         return min(1.0, relevance)
 
@@ -175,7 +196,8 @@ Descripción: {product['descripcion']}
 Precio: S/{float(product['precio']):.2f}
 Tallas: {', '.join(product['tallas'])}
 Colores: {', '.join(product['colores'])}
-Características: {', '.join(product.get('caracteristicas', []))}
+Categoría: {product.get('categoria', 'General')}
+Etiquetas: {', '.join(product.get('etiquetas', []))}
 """
 
     @staticmethod
@@ -184,31 +206,32 @@ Características: {', '.join(product.get('caracteristicas', []))}
         return f"""
 OFERTA: {offer['titulo']}
 {offer['descripcion']}
-Válido: {offer.get('fecha_inicio', '')} al {offer.get('fecha_fin', '')}
-Condiciones:
-{chr(10).join('- ' + c for c in offer.get('condiciones', []))}
+Válido: {offer.get('validez', 'Consultar en tienda')}
+Condiciones: {offer.get('condiciones', offer.get('exclusiones', 'Ver términos y condiciones'))}
 """
 
     @staticmethod
-    def _format_store(store: Dict[str, Any]) -> str:
-        """Formatea la información de una tienda"""
+    def _format_faq(faq: Dict[str, Any]) -> str:
+        """Formatea la información de una FAQ"""
         return f"""
-TIENDA: {store['nombre']}
-Dirección: {store['direccion']}
-Teléfono: {store['telefono']}
-Horario:
-- Lun-Vie: {store['horario']['lunes_viernes']}
-- Sáb: {store['horario']['sabado']}
-- Dom: {store['horario']['domingo']}
-Servicios: {', '.join(s['nombre'] for s in store.get('servicios', []))}
+PREGUNTA: {faq['pregunta']}
+RESPUESTA: {faq['respuesta']}
 """
 
 class VectorProcessor:
     def __init__(self):
-        self.model = SentenceTransformer('paraphrase-multilingual-mpnet-base-v2')
-        self.data = self._load_data()
-        self.vectors = {}
-        self.initialize_vectors()
+        try:
+            # Usar un modelo más liviano y rápido
+            self.model = SentenceTransformer('all-MiniLM-L6-v2')
+            self.data = self._load_data()
+            self.vectors = {}
+            if self.data:
+                self.initialize_vectors()
+        except Exception as e:
+            print(f"Error inicializando VectorProcessor: {e}")
+            self.model = None
+            self.data = {}
+            self.vectors = {}
     
     def _load_data(self) -> Dict:
         """Carga todos los datos del catálogo"""
@@ -220,136 +243,308 @@ class VectorProcessor:
             return {}
 
     def initialize_vectors(self):
-        """Inicializa los vectores para todos los elementos del catálogo"""
-        # Vectorizar productos
-        for producto in self.data.get("productos", []):
-            texto = f"{producto['nombre']} {producto['descripcion']} {' '.join(producto['etiquetas'])}"
-            self.vectors[f"producto_{producto['id']}"] = {
-                "vector": self.get_embedding(texto),
-                "data": producto,
-                "tipo": "producto"
-            }
-        
-        # Vectorizar FAQs
-        for i, faq in enumerate(self.data.get("faq", [])):
-            texto = f"{faq['pregunta']} {faq['respuesta']}"
-            self.vectors[f"faq_{i}"] = {
-                "vector": self.get_embedding(texto),
-                "data": faq,
-                "tipo": "faq"
-            }
-        
-        # Vectorizar ofertas
-        for i, oferta in enumerate(self.data.get("ofertas_actuales", [])):
-            texto = f"{oferta['titulo']} {oferta['descripcion']}"
-            self.vectors[f"oferta_{i}"] = {
-                "vector": self.get_embedding(texto),
-                "data": oferta,
-                "tipo": "oferta"
-            }
-        
-        # Vectorizar políticas
-        for i, politica in enumerate(self.data.get("politicas", [])):
-            texto = f"{politica['tipo']} {politica['descripcion']}"
-            self.vectors[f"politica_{i}"] = {
-                "vector": self.get_embedding(texto),
-                "data": politica,
-                "tipo": "politica"
-            }
+        """Inicializa los vectores para todos los elementos del catálogo - VERSIÓN MEJORADA"""
+        if not self.model:
+            return
+            
+        try:
+            # Vectorizar productos con más detalle
+            for producto in self.data.get("productos", []):
+                # Texto principal del producto
+                texto_principal = f"{producto['nombre']} {producto['descripcion']} {producto.get('categoria', '')}"
+                self.vectors[f"producto_{producto['id']}"] = {
+                    "vector": self.get_embedding(texto_principal),
+                    "data": producto,
+                    "tipo": "producto"
+                }
+                
+                # Vectores adicionales por características específicas
+                # Vector para precio/costo
+                texto_precio = f"precio costo valor {producto['nombre']} {producto['precio']} soles"
+                self.vectors[f"producto_precio_{producto['id']}"] = {
+                    "vector": self.get_embedding(texto_precio),
+                    "data": producto,
+                    "tipo": "producto"
+                }
+                
+                # Vector para tallas
+                texto_tallas = f"tallas disponibles {producto['nombre']} {' '.join(producto['tallas'])}"
+                self.vectors[f"producto_tallas_{producto['id']}"] = {
+                    "vector": self.get_embedding(texto_tallas),
+                    "data": producto,
+                    "tipo": "producto"
+                }
+                
+                # Vector para colores
+                texto_colores = f"colores disponibles {producto['nombre']} {' '.join(producto['colores'])}"
+                self.vectors[f"producto_colores_{producto['id']}"] = {
+                    "vector": self.get_embedding(texto_colores),
+                    "data": producto,
+                    "tipo": "producto"
+                }
+                
+                # Vector para etiquetas
+                if producto.get('etiquetas'):
+                    texto_etiquetas = f"{producto['nombre']} {' '.join(producto['etiquetas'])}"
+                    self.vectors[f"producto_etiquetas_{producto['id']}"] = {
+                        "vector": self.get_embedding(texto_etiquetas),
+                        "data": producto,
+                        "tipo": "producto"
+                    }
+            
+            # Vectorizar FAQs con variaciones
+            for i, faq in enumerate(self.data.get("faq", [])):
+                # Texto principal FAQ
+                texto = f"{faq['pregunta']} {faq['respuesta']}"
+                self.vectors[f"faq_{i}"] = {
+                    "vector": self.get_embedding(texto),
+                    "data": faq,
+                    "tipo": "faq"
+                }
+                
+                # Vector solo para la pregunta (para mejor matching)
+                self.vectors[f"faq_pregunta_{i}"] = {
+                    "vector": self.get_embedding(faq['pregunta']),
+                    "data": faq,
+                    "tipo": "faq"
+                }
+                
+                # Vector por categoría
+                if faq.get('categoria'):
+                    texto_categoria = f"{faq['categoria']} {faq['pregunta']}"
+                    self.vectors[f"faq_categoria_{i}"] = {
+                        "vector": self.get_embedding(texto_categoria),
+                        "data": faq,
+                        "tipo": "faq"
+                    }
+            
+            # Vectorizar ofertas con más contexto
+            for i, oferta in enumerate(self.data.get("ofertas_actuales", [])):
+                # Texto principal oferta
+                texto = f"oferta descuento promoción {oferta['titulo']} {oferta['descripcion']}"
+                self.vectors[f"oferta_{i}"] = {
+                    "vector": self.get_embedding(texto),
+                    "data": oferta,
+                    "tipo": "oferta"
+                }
+                
+                # Vector específico para búsqueda de ofertas
+                texto_busqueda = f"ver ofertas promociones descuentos {oferta['titulo']}"
+                self.vectors[f"oferta_busqueda_{i}"] = {
+                    "vector": self.get_embedding(texto_busqueda),
+                    "data": oferta,
+                    "tipo": "oferta"
+                }
+            
+            # Vectorizar políticas con más detalle
+            for i, politica in enumerate(self.data.get("politicas", [])):
+                # Texto principal política
+                texto = f"política {politica['tipo']} {politica['descripcion']}"
+                self.vectors[f"politica_{i}"] = {
+                    "vector": self.get_embedding(texto),
+                    "data": politica,
+                    "tipo": "politica"
+                }
+                
+                # Vector por tipo específico
+                texto_tipo = f"{politica['tipo']} información servicio"
+                self.vectors[f"politica_tipo_{i}"] = {
+                    "vector": self.get_embedding(texto_tipo),
+                    "data": politica,
+                    "tipo": "politica"
+                }
+            
+            # Vectores adicionales para consultas comunes
+            consultas_comunes = [
+                {"texto": "horarios atención horario atencion cuando abren cierran", "tipo": "horario", "respuesta": "Nuestro horario de atención es: Lunes a Sábado de 10:00 AM a 9:00 PM y Domingos de 11:00 AM a 8:00 PM. En fechas especiales puede haber variaciones."},
+                {"texto": "ubicación dirección donde están ubicados como llegar", "tipo": "ubicacion", "respuesta": "Estamos ubicados en Av. Las Flores 123, Centro Comercial Plaza Mayor, Local 45, Lima. Contamos con estacionamiento gratuito y acceso para personas con movilidad reducida."},
+                {"texto": "métodos pago formas pagar tarjetas efectivo", "tipo": "pagos", "respuesta": "Aceptamos todas las tarjetas de crédito/débito, efectivo, transferencias bancarias, Yape, Plin y PayPal. También ofrecemos cuotas sin intereses en tarjetas seleccionadas."},
+                {"texto": "cambios devoluciones devolver cambiar talla", "tipo": "cambios", "respuesta": "Realizamos cambios y devoluciones dentro de los 15 días (30 días online) presentando el ticket y la prenda con etiquetas en estado original."},
+                {"texto": "envíos delivery despacho enviar pedido", "tipo": "envios", "respuesta": "Envío gratis en compras mayores a S/150. Tiempos: 24-48h en Lima, 2-4 días provincias. Seguimiento en tiempo real disponible."}
+            ]
+            
+            for i, consulta in enumerate(consultas_comunes):
+                self.vectors[f"consulta_comun_{i}"] = {
+                    "vector": self.get_embedding(consulta["texto"]),
+                    "data": {"respuesta": consulta["respuesta"], "tipo": consulta["tipo"]},
+                    "tipo": "consulta_comun"
+                }
+            
+            print(f"Vectores inicializados: {len(self.vectors)} elementos")
+        except Exception as e:
+            print(f"Error en initialize_vectors: {e}")
 
     def get_embedding(self, text: str) -> np.ndarray:
         """Obtiene el embedding de un texto"""
-        return self.model.encode(text)
+        if not self.model:
+            return np.array([])
+        try:
+            return self.model.encode(text)
+        except Exception as e:
+            print(f"Error obteniendo embedding: {e}")
+            return np.array([])
 
     def semantic_search(self, query: str, top_k: int = 3) -> List[Dict]:
         """Realiza una búsqueda semántica y devuelve los resultados más relevantes"""
-        query_vector = self.get_embedding(query)
-        
-        # Calcular similitud con todos los vectores
-        similarities = []
-        for key, item in self.vectors.items():
-            similarity = self.cosine_similarity(query_vector, item["vector"])
-            similarities.append((similarity, key, item))
-        
-        # Ordenar por similitud y obtener los top_k
-        similarities.sort(reverse=True, key=lambda x: x[0])
-        results = []
-        
-        for similarity, key, item in similarities[:top_k]:
-            if similarity < 0.3:  # Umbral mínimo de similitud
-                continue
-                
-            result = {
-                "score": float(similarity),
-                "tipo": item["tipo"],
-                "data": item["data"]
-            }
-            results.append(result)
-        
-        return results
+        if not self.model or not self.vectors:
+            return []
+            
+        try:
+            query_vector = self.get_embedding(query)
+            if query_vector.size == 0:
+                return []
+            
+            # Calcular similitud con todos los vectores
+            similarities = []
+            for key, item in self.vectors.items():
+                if item["vector"].size > 0:
+                    similarity = self.cosine_similarity(query_vector, item["vector"])
+                    similarities.append((similarity, key, item))
+            
+            # Ordenar por similitud y obtener los top_k
+            similarities.sort(reverse=True, key=lambda x: x[0])
+            results = []
+            
+            for similarity, key, item in similarities[:top_k]:
+                if similarity < 0.3:  # Umbral mínimo de similitud
+                    continue
+                    
+                result = {
+                    "score": float(similarity),
+                    "tipo": item["tipo"],
+                    "data": item["data"]
+                }
+                results.append(result)
+            
+            return results
+        except Exception as e:
+            print(f"Error en búsqueda semántica: {e}")
+            return []
 
     def cosine_similarity(self, v1: np.ndarray, v2: np.ndarray) -> float:
         """Calcula la similitud del coseno entre dos vectores"""
-        return float(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2)))
+        try:
+            return float(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2)))
+        except:
+            return 0.0
 
     def generate_response(self, query: str) -> Dict[str, Any]:
-        """Genera una respuesta basada en la búsqueda semántica"""
-        results = self.semantic_search(query)
+        """Genera una respuesta basada en la búsqueda semántica - VERSIÓN MEJORADA"""
+        if not self.model:
+            return None
+            
+        results = self.semantic_search(query, top_k=5)  # Aumentar resultados para mejor análisis
         
         if not results:
-            return {
-                "answer": "Lo siento, no encontré información específica sobre tu consulta. ¿Podrías reformularla? 🤔",
-                "confidence": 0.1
-            }
+            return None
 
         best_match = results[0]
         response = ""
         
-        if "Ver ofertas" in query or "ofertas" in query.lower():
-            ofertas = [r for r in results if r["tipo"] == "oferta"]
-            if ofertas:
-                response = "🏷️ Estas son nuestras ofertas actuales:\n\n"
-                for oferta in ofertas:
-                    data = oferta["data"]
-                    response += f"• {data['titulo']}\n"
-                    response += f"  {data['descripcion']}\n"
-                    response += f"  Válido: {data['validez']}\n\n"
-                return {"answer": response.strip(), "confidence": 0.9}
+        # Manejar consultas comunes específicas
+        if best_match["tipo"] == "consulta_comun":
+            return {
+                "answer": best_match["data"]["respuesta"],
+                "confidence": float(best_match["score"])
+            }
         
+        # Manejar ofertas específicamente - MEJORADO
+        if any(word in query.lower() for word in ['ofertas', 'oferta', 'descuento', 'promocion', 'ver ofertas', 'rebajas', 'liquidación']):
+            ofertas_encontradas = [r for r in results if r["tipo"] == "oferta"]
+            
+            if ofertas_encontradas:
+                response = "🏷️ **Ofertas disponibles:**\n\n"
+                for oferta in ofertas_encontradas:
+                    data = oferta["data"]
+                    response += f"• **{data['titulo']}**\n"
+                    response += f"  {data['descripcion']}\n"
+                    response += f"  📅 Válido: {data.get('validez', 'Consultar términos')}\n\n"
+            else:
+                # Mostrar todas las ofertas si no hay coincidencias específicas
+                response = "🏷️ **Nuestras ofertas actuales:**\n\n"
+                for oferta in self.data.get("ofertas_actuales", []):
+                    response += f"• **{oferta['titulo']}**\n"
+                    response += f"  {oferta['descripcion']}\n"
+                    response += f"  📅 Válido: {oferta.get('validez', 'Consultar términos')}\n\n"
+            
+            return {"answer": response.strip(), "confidence": 0.9}
+        
+        # Manejar productos - MEJORADO
         if best_match["tipo"] == "producto":
             data = best_match["data"]
-            response = f"📦 {data['nombre']}\n"
+            response = f"📦 **{data['nombre']}**\n\n"
             response += f"{data['descripcion']}\n\n"
-            response += f"Precio: S/{data['precio']:.2f}\n"
-            response += f"Tallas disponibles: {', '.join(data['tallas'])}\n"
-            response += f"Colores: {', '.join(data['colores'])} 🎨"
+            response += f"💰 **Precio:** S/{data['precio']:.2f}\n"
+            response += f"📏 **Tallas disponibles:** {', '.join(data['tallas'])}\n"
+            response += f"🎨 **Colores:** {', '.join(data['colores'])}\n"
+            
+            if data.get('categoria'):
+                response += f"📂 **Categoría:** {data['categoria']}\n"
+            
+            if data.get('etiquetas'):
+                response += f"🏷️ **Características:** {', '.join(data['etiquetas'])}"
         
+        # Manejar FAQs - MEJORADO
         elif best_match["tipo"] == "faq":
-            response = best_match["data"]["respuesta"]
+            data = best_match["data"]
+            response = f"❓ **{data['pregunta']}**\n\n"
+            response += f"{data['respuesta']}"
+            
+            if data.get('categoria'):
+                response += f"\n\n📂 *Categoría: {data['categoria']}*"
         
+        # Manejar políticas - MEJORADO
         elif best_match["tipo"] == "politica":
             data = best_match["data"]
-            response = f"📋 {data['tipo']}:\n{data['descripcion']}"
-            if "detalles" in data:
-                response += "\n\nDetalles importantes:"
-                for key, value in data["detalles"].items():
-                    if isinstance(value, list):
-                        response += f"\n• {key.title()}: {', '.join(value)}"
-                    else:
-                        response += f"\n• {key.title()}: {value}"
-
-        # Agregar sugerencias relacionadas si hay más resultados
-        if len(results) > 1:
-            related = []
-            for r in results[1:]:
-                if r["tipo"] == "producto":
-                    related.append(f"¿Te gustaría ver más detalles sobre {r['data']['nombre']}?")
-                elif r["tipo"] == "oferta":
-                    related.append(f"También tenemos una oferta: {r['data']['titulo']}")
+            response = f"📋 **{data['tipo']}**\n\n"
+            response += f"{data['descripcion']}"
             
-            if related:
-                response += "\n\n💡 También podría interesarte:\n"
-                response += "\n".join(f"• {r}" for r in related[:2])
+            if "detalles" in data:
+                response += "\n\n**📝 Detalles importantes:**"
+                detalles = data["detalles"]
+                
+                for key, value in detalles.items():
+                    if isinstance(value, dict):
+                        response += f"\n\n• **{key.title()}:**"
+                        for subkey, subvalue in value.items():
+                            response += f"\n  - {subkey.title()}: {subvalue}"
+                    elif isinstance(value, list):
+                        response += f"\n• **{key.title()}:** {', '.join(value)}"
+                    else:
+                        response += f"\n• **{key.title()}:** {value}"
+            
+            if "iniciativas" in data:
+                response += f"\n\n🌱 **Iniciativas:** {', '.join(data['iniciativas'])}"
+
+        # Agregar sugerencias inteligentes basadas en otros resultados
+        if len(results) > 1:
+            sugerencias = []
+            tipos_vistos = {best_match["tipo"]}
+            
+            for r in results[1:3]:  # Solo los siguientes 2 mejores resultados
+                if r["tipo"] not in tipos_vistos and r["score"] > 0.4:
+                    tipos_vistos.add(r["tipo"])
+                    
+                    if r["tipo"] == "producto":
+                        sugerencias.append(f"Ver detalles de **{r['data']['nombre']}**")
+                    elif r["tipo"] == "oferta":
+                        sugerencias.append(f"Conocer la oferta: **{r['data']['titulo']}**")
+                    elif r["tipo"] == "faq":
+                        sugerencias.append(f"Consultar: *{r['data']['pregunta'][:50]}...*")
+                    elif r["tipo"] == "politica":
+                        sugerencias.append(f"Información sobre **{r['data']['tipo']}**")
+            
+            if sugerencias:
+                response += "\n\n💡 **También podrías consultar:**\n"
+                response += "\n".join(f"• {s}" for s in sugerencias[:2])
+
+        # Agregar call-to-action contextual
+        if best_match["tipo"] == "producto":
+            response += "\n\n❓ *¿Te gustaría conocer más detalles, ver otras tallas o consultar ofertas disponibles?*"
+        elif best_match["tipo"] == "oferta":
+            response += "\n\n🛍️ *¿Quieres ver los productos incluidos en esta oferta?*"
+        elif best_match["tipo"] == "politica" and "devoluc" in query.lower():
+            response += "\n\n🔄 *¿Necesitas hacer una devolución o cambio específico?*"
 
         return {
             "answer": response,

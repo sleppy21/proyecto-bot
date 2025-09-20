@@ -8,7 +8,7 @@ mecanismos de seguridad, cache, rate limiting básico, fallback a FAQ y endpoint
 Requisitos: ver README o requirements.txt (langchain, chromadb, transformers, torch, sentence-transformers, flask).
 """
 
-from prompts import IntentProcessor, ContextProcessor
+from prompts import IntentProcessor, ContextProcessor, BackendProcessor, VectorProcessor
 import os
 import time
 import json
