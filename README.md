@@ -20,46 +20,38 @@ python --version
 ## 🛠️ Instalación Paso a Paso
 
 ### 1. Clonar el Repositorio
-```bash
+```powershell
 git clone https://github.com/sleppy21/proyecto-bot.git
-cd Bot-Asistente-de-Consultas
+cd proyecto-bot
 ```
 
-### 2. Crear Entorno Virtual
-Es **OBLIGATORIO** usar un entorno virtual para evitar conflictos de dependencias:
+### 2. Instalación Automática (Windows)
+Ejecuta el script para instalar todo automáticamente:
+```powershell
+install_optimized.bat
+```
+Esto creará y activará el entorno virtual, instalará dependencias y optimizará el cache de paquetes.
 
-#### En Windows:
-```bash
-# Crear entorno virtual
-python -m venv venv
-
-# Activar entorno virtual
-venv\Scripts\activate
-
-# Verificar que está activado (debe aparecer (venv) al inicio)
+### 3. Arranque del Bot
+Para iniciar el bot y activar el entorno virtual:
+```powershell
+start.bat
+```
+Esto dejará la consola lista para ejecutar:
+```powershell
+python main.py         # Ejecuta el bot principal
+python test_server.py  # Prueba el servidor
+deactivate             # Salir del entorno virtual
 ```
 
-#### En macOS/Linux:
-```bash
-# Crear entorno virtual
-python3 -m venv venv
+---
 
-# Activar entorno virtual
-source venv/bin/activate
-
-# Verificar que está activado (debe aparecer (venv) al inicio)
-```
-
-### 3. Actualizar pip
-```bash
-python -m pip install --upgrade pip
-```
-
-### 4. Instalar Dependencias
-```bash
-# Instalar todas las dependencias desde requirements.txt
-pip install -r requirements.txt
-```
+**¿Instalación manual?**
+Si prefieres instalar manualmente, sigue los pasos clásicos:
+1. Crear entorno virtual: `python -m venv venv`
+2. Activar entorno: `venv\Scripts\activate`
+3. Instalar dependencias: `pip install -r requirements.txt`
+4. Ejecutar: `python main.py`
 
 ## 📦 Dependencias Principales
 
