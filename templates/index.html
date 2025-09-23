@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0ea5e9" />
-    <title>Fashion Store Assistant | Tu Asistente Virtual de Moda</title>
+    <title>slepp</title>
     <meta name="description" content="Asistente virtual inteligente para Fashion Store: consulta productos, precios, tallas, devoluciones y más." />
     
     <!-- Preconexiones para mejorar rendimiento -->
@@ -48,7 +48,7 @@
         <section class="chat-messages" id="chat-messages" role="log" aria-live="polite">
             <div class="message bot welcome-message" role="article">
                 <div class="message-content">
-                    <h2 class="welcome-title">¡Hola! Soy tu asistente virtual 👋</h2>
+                    <h2 class="welcome-title">Hola! Soy tu asistente virtual</h2>
                     <p>Estoy aquí para ayudarte con:</p>
                     <div class="features-grid">
                         <div class="feature-item">
@@ -98,9 +98,13 @@
                         autocomplete="off"
                         aria-label="Campo de mensaje"
                     />
-                    <button id="send-btn" type="submit" aria-label="Enviar mensaje">
-                        <i class="fas fa-paper-plane" aria-hidden="true"></i>
-                        <span>Enviar</span>
+                    <button id="send-btn" type="submit" class="send-button" aria-label="Enviar mensaje">
+                        <div class="send-icon">
+                            <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                        </div>
+                        <div class="processing-animation">
+                            <div class="spinner"></div>
+                        </div>
                     </button>
                 </div>
 

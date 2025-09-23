@@ -1,17 +1,29 @@
+// Fashion Store Assistant - Versión final optimizada
+// Combina todas las mejores características sin errores de corrupción
+
 // Configuración principal
 const CONFIG = {
     TYPING_SPEED: 50,
     MAX_RETRIES: 3,
     ANIMATION_DURATION: 300,
     DEBOUNCE_DELAY: 300,
+    CACHE_DURATION: 5 * 60 * 1000, // 5 minutos
+    MAX_SUGGESTIONS: 6,
     ERROR_MESSAGES: {
         NETWORK: "Parece que hay un problema de conexión. Por favor, verifica tu internet y vuelve a intentar.",
         SERVER: "El servidor está teniendo problemas. Por favor, intenta de nuevo en unos momentos.",
-        GENERAL: "Ocurrió un error inesperado. Por favor, intenta de nuevo."
+        GENERAL: "Ocurrió un error inesperado. Por favor, intenta de nuevo.",
+        RATE_LIMIT: "Has enviado muchas consultas. Espera un momento antes de intentar de nuevo."
+    },
+    API_ENDPOINTS: {
+        ASK: '/api/v1/chat/ask',
+        STATUS: '/api/v1/chat/status',
+        SUGGESTIONS: '/api/v1/chat/suggestions',
+        HEALTH: '/health'
     }
 };
 
-// Utilidades
+// Utilidades mejoradas
 const utils = {
     debounce(func, wait) {
         let timeout;
@@ -25,44 +37,130 @@ const utils = {
         };
     },
 
-    async typeWriter(text, element) {
-        const words = text.split(' ');
-        let currentText = '';
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    },
+
+    formatMessage(text) {
+        if (!text) return '';
         
-        for (const word of words) {
-            currentText += word + ' ';
-            element.textContent = currentText.trim();
-            await new Promise(resolve => setTimeout(resolve, CONFIG.TYPING_SPEED));
-        }
+        // Escapar HTML primero
+        text = this.escapeHtml(text);
+        
+        // Formatear elementos especiales
+        return text
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*(.*?)\*/g, '<em>$1</em>')
+            .replace(/S\/(\d+(\.\d{2})?)/g, '<span class="price">S/$1</span>')
+            .replace(/\n/g, '<br>');
     }
 };
 
-// Clase para manejar sugerencias
+// Cache Manager optimizado
+class CacheManager {
+    constructor() {
+        this.cache = new Map();
+        this.timestamps = new Map();
+    }
+
+    set(key, value) {
+        this.cache.set(key, value);
+        this.timestamps.set(key, Date.now());
+        this.cleanup();
+    }
+
+    get(key) {
+        const timestamp = this.timestamps.get(key);
+        if (timestamp && (Date.now() - timestamp < CONFIG.CACHE_DURATION)) {
+            return this.cache.get(key);
+        }
+        this.delete(key);
+        return null;
+    }
+
+    delete(key) {
+        this.cache.delete(key);
+        this.timestamps.delete(key);
+    }
+
+    cleanup() {
+        const now = Date.now();
+        for (const [key, timestamp] of this.timestamps.entries()) {
+            if (now - timestamp > CONFIG.CACHE_DURATION) {
+                this.delete(key);
+            }
+        }
+    }
+}
+
+// Gestor de sugerencias inteligente
 class SuggestionsManager {
     constructor() {
-        this.suggestions = [
-            { text: "Ver ofertas del día", icon: "tag" },
-            { text: "Política de devoluciones", icon: "exchange-alt" },
-            { text: "Métodos de pago", icon: "credit-card" },
-            { text: "Guía de tallas", icon: "ruler" },
-            { text: "Ubicación de tienda", icon: "map-marker-alt" },
-            { text: "Horario de atención", icon: "clock" },
-            { text: "Últimas novedades", icon: "sparkles" },
-            { text: "Ropa formal", icon: "user-tie" }
+        this.cache = new CacheManager();
+        this.defaultSuggestions = [
+            { text: "Ver ofertas del día", icon: "percentage", category: "promociones" },
+            { text: "Política de devoluciones", icon: "exchange-alt", category: "servicio" },
+            { text: "Métodos de pago", icon: "credit-card", category: "servicio" },
+            { text: "Guía de tallas", icon: "ruler", category: "informacion" },
+            { text: "Ubicación de tienda", icon: "map-marker-alt", category: "ubicacion" },
+            { text: "Horario de atención", icon: "clock", category: "informacion" },
+            { text: "Últimas novedades", icon: "sparkles", category: "productos" },
+            { text: "Ropa formal", icon: "user-tie", category: "productos" }
         ];
+        this.smartSuggestions = [];
+        this.loadSmartSuggestions();
+    }
+
+    async loadSmartSuggestions() {
+        try {
+            const cached = this.cache.get('smart_suggestions');
+            if (cached) {
+                this.smartSuggestions = cached;
+                return;
+            }
+
+            const response = await fetch(CONFIG.API_ENDPOINTS.SUGGESTIONS);
+            if (response.ok) {
+                const data = await response.json();
+                this.smartSuggestions = data.suggestions || [];
+                this.cache.set('smart_suggestions', this.smartSuggestions);
+            }
+        } catch (error) {
+            console.log('Error loading smart suggestions:', error);
+        }
     }
 
     filterSuggestions(query = "") {
-        return this.suggestions.filter(s => 
-            s.text.toLowerCase().includes(query.toLowerCase())
-        ).slice(0, 3);
+        const allSuggestions = [...this.smartSuggestions, ...this.defaultSuggestions];
+        
+        if (!query.trim()) {
+            return allSuggestions.slice(0, CONFIG.MAX_SUGGESTIONS);
+        }
+
+        const queryLower = query.toLowerCase();
+        const filtered = allSuggestions.filter(s => 
+            s.text.toLowerCase().includes(queryLower) ||
+            (s.category && s.category.toLowerCase().includes(queryLower))
+        );
+
+        return filtered
+            .sort((a, b) => {
+                const aExact = a.text.toLowerCase().startsWith(queryLower);
+                const bExact = b.text.toLowerCase().startsWith(queryLower);
+                if (aExact && !bExact) return -1;
+                if (!aExact && bExact) return 1;
+                return 0;
+            })
+            .slice(0, CONFIG.MAX_SUGGESTIONS);
     }
 
     generateHTML(suggestions) {
         return suggestions.map(suggestion => `
-            <button type="button" class="suggestion-chip" data-question="${suggestion.text}">
+            <button type="button" class="suggestion-chip" data-question="${utils.escapeHtml(suggestion.text)}">
                 <i class="fas fa-${suggestion.icon}" aria-hidden="true"></i>
-                ${suggestion.text}
+                ${utils.escapeHtml(suggestion.text)}
             </button>
         `).join('');
     }
@@ -83,22 +181,87 @@ class SuggestionsManager {
         }
         if (lowerText.includes('devolución') || lowerText.includes('cambio')) {
             suggestions.push({text: 'Ubicación de la tienda', icon: 'map-marker-alt'});
-            suggestions.push({text: '¿Cómo hacer una devolución?', icon: 'undo'});
         }
         
         return suggestions;
     }
 }
 
-// Clase principal del chat
+// Monitor de conexión
+class ConnectionMonitor {
+    constructor() {
+        this.isOnline = navigator.onLine;
+        this.isHealthy = true;
+        this.setupListeners();
+    }
+
+    setupListeners() {
+        window.addEventListener('online', () => {
+            this.isOnline = true;
+            this.showConnectionStatus('Conexión restaurada', 'success');
+        });
+
+        window.addEventListener('offline', () => {
+            this.isOnline = false;
+            this.showConnectionStatus('Sin conexión a internet', 'error');
+        });
+    }
+
+    showConnectionStatus(message, type) {
+        const notification = document.createElement('div');
+        notification.className = `connection-notification ${type}`;
+        notification.textContent = message;
+        
+        document.body.appendChild(notification);
+        
+        setTimeout(() => {
+            notification.classList.add('fade-out');
+            setTimeout(() => notification.remove(), 300);
+        }, 3000);
+    }
+
+    markHealthy() {
+        if (!this.isHealthy) {
+            this.isHealthy = true;
+            this.showConnectionStatus('Servidor conectado', 'success');
+        }
+    }
+
+    markUnhealthy() {
+        if (this.isHealthy) {
+            this.isHealthy = false;
+            this.showConnectionStatus('Problemas de conexión con el servidor', 'warning');
+        }
+    }
+}
+
+// Clase principal del chat optimizada
 class ChatAssistant {
     constructor() {
+        this.isProcessing = false;
+        this.abortController = null;
+        this.sessionId = this.generateSessionId();
+        
         this.initializeElements();
         this.initializeEventListeners();
         this.initializeTheme();
-        this.suggestionsManager = new SuggestionsManager();
         this.setupAccessibility();
-        this.retryCount = 0;
+        
+        this.suggestionsManager = new SuggestionsManager();
+        this.connectionMonitor = new ConnectionMonitor();
+        
+        this.performanceMetrics = {
+            responsesTimes: [],
+            errorCount: 0,
+            totalRequests: 0
+        };
+        
+        this.showWelcomeMessage();
+        this.setupPerformanceMonitoring();
+    }
+
+    generateSessionId() {
+        return `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     }
 
     initializeElements() {
@@ -112,6 +275,7 @@ class ChatAssistant {
 
     initializeEventListeners() {
         this.chatForm.addEventListener('submit', (e) => this.handleSubmit(e));
+        
         this.userInput.addEventListener('input', utils.debounce(
             () => this.handleInputChange(), 
             CONFIG.DEBOUNCE_DELAY
@@ -120,7 +284,7 @@ class ChatAssistant {
         // Escuchar clics en sugerencias
         document.addEventListener('click', (e) => {
             const suggestionChip = e.target.closest('.suggestion-chip');
-            if (suggestionChip) {
+            if (suggestionChip && !this.isProcessing) {
                 const question = suggestionChip.dataset.question;
                 if (question) {
                     this.userInput.value = question;
@@ -136,10 +300,14 @@ class ChatAssistant {
         
         if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
             document.documentElement.setAttribute('data-theme', 'dark');
-            this.themeToggle.querySelector('i').classList.replace('fa-moon', 'fa-sun');
+            if (this.themeToggle) {
+                this.themeToggle.querySelector('i').classList.replace('fa-moon', 'fa-sun');
+            }
         }
 
-        this.themeToggle.addEventListener('click', () => this.toggleTheme());
+        if (this.themeToggle) {
+            this.themeToggle.addEventListener('click', () => this.toggleTheme());
+        }
     }
 
     toggleTheme() {
@@ -157,62 +325,61 @@ class ChatAssistant {
         }
     }
 
-    async typeWriter(text, element) {
-        let i = 0;
-        const speed = 20; // velocidad de escritura en ms
-        const punctuationPause = 150; // pausa extra para puntuación
-        
-        while (i < text.length) {
-            const char = text.charAt(i);
-            element.innerHTML += char;
-            
-            // Pausa extra en signos de puntuación para efecto más natural
-            if (['.', '!', '?', ':'].includes(char)) {
-                await new Promise(resolve => setTimeout(resolve, punctuationPause));
-            } else {
-                await new Promise(resolve => setTimeout(resolve, speed));
-            }
-            i++;
-        }
-    }
-
     async handleSubmit(e) {
         e.preventDefault();
+        
+        if (this.isProcessing) {
+            await this.cancelCurrentRequest();
+            return;
+        }
+        
         const question = this.userInput.value.trim();
         if (!question) return;
 
-        this.setInputState(false);
-        this.addMessage(question, true);
+        this.isProcessing = true;
+        this.updateSendButton(true);
+        
+        this.addUserMessage(question);
         this.userInput.value = '';
         this.showTypingIndicator();
+        
+        this.abortController = new AbortController();
 
         try {
-            const response = await this.askQuestion(question);
+            const response = await this.askQuestion(question, this.abortController.signal);
             this.hideTypingIndicator();
+            
+            if (response.canceled) {
+                return;
+            }
             
             if (response.error) {
                 throw new Error(response.error);
             }
 
-            // Pequeña pausa antes de comenzar a escribir
-            await new Promise(resolve => setTimeout(resolve, 500));
+            await this.addBotMessageWithAnimation(response.answer);
             
-            await this.addMessage(response.answer, false);
-            
-            // Actualizar sugerencias basadas en la respuesta
+            // Actualizar sugerencias contextuales
             const contextualSuggestions = this.suggestionsManager.updateContextual(response.answer);
-            this.quickSuggestions.innerHTML = this.suggestionsManager.generateHTML(contextualSuggestions);
+            if (contextualSuggestions.length > 0) {
+                this.quickSuggestions.innerHTML = this.suggestionsManager.generateHTML(contextualSuggestions);
+            }
             
         } catch (error) {
             this.hideTypingIndicator();
-            await this.addMessage(
-                'Lo siento, estoy teniendo problemas para procesar tu pregunta. ¿Podrías intentarlo de nuevo? 😅',
-                false, 
-                [], 
+            
+            if (error.name === 'AbortError') {
+                return;
+            }
+            
+            await this.addBotMessage(
+                'Lo siento, estoy teniendo problemas para procesar tu pregunta. ¿Podrías intentarlo de nuevo?',
                 true
             );
         } finally {
-            this.setInputState(true);
+            this.isProcessing = false;
+            this.abortController = null;
+            this.updateSendButton(false);
             this.userInput.focus();
         }
     }
@@ -223,70 +390,144 @@ class ChatAssistant {
         this.quickSuggestions.innerHTML = this.suggestionsManager.generateHTML(filteredSuggestions);
     }
 
-    async askQuestion(question) {
-        const response = await fetch('/ask', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ question })
-        });
+    async askQuestion(question, signal) {
+        const startTime = performance.now();
+        
+        try {
+            const response = await fetch(CONFIG.API_ENDPOINTS.ASK, {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'X-Session-ID': this.sessionId
+                },
+                body: JSON.stringify({ 
+                    question,
+                    session_id: this.sessionId,
+                    timestamp: Date.now()
+                }),
+                signal: signal
+            });
 
-        if (!response.ok) {
-            throw new Error('Error en la respuesta del servidor');
+            if (!response.ok) {
+                if (response.status === 429) {
+                    throw new Error(CONFIG.ERROR_MESSAGES.RATE_LIMIT);
+                }
+                throw new Error('Error en la respuesta del servidor');
+            }
+
+            const result = await response.json();
+            
+            // Métricas de performance
+            const responseTime = performance.now() - startTime;
+            this.updatePerformanceMetrics(responseTime, false);
+            this.connectionMonitor.markHealthy();
+            
+            return result;
+            
+        } catch (error) {
+            const responseTime = performance.now() - startTime;
+            this.updatePerformanceMetrics(responseTime, true);
+            this.connectionMonitor.markUnhealthy();
+            throw error;
         }
-
-        return await response.json();
     }
 
-    async addMessage(text, isUser, sources = [], isError = false) {
+    async cancelCurrentRequest() {
+        if (this.abortController) {
+            this.abortController.abort();
+        }
+        
+        this.isProcessing = false;
+        this.hideTypingIndicator();
+        this.updateSendButton(false);
+    }
+
+    addUserMessage(text) {
         const messageDiv = document.createElement('div');
-        messageDiv.className = `message ${isUser ? 'user' : 'bot'}`;
-        if (isError) messageDiv.className += ' error';
-
-        const contentDiv = document.createElement('div');
-        contentDiv.className = 'message-content';
-        messageDiv.appendChild(contentDiv);
-
-        // Agregar el div al chat pero invisible inicialmente
+        messageDiv.className = 'message user';
+        messageDiv.innerHTML = `<div class="message-content">${utils.formatMessage(text)}</div>`;
+        
+        // Animación de entrada suave
         messageDiv.style.opacity = '0';
         messageDiv.style.transform = 'translateY(20px)';
         this.chatMessages.appendChild(messageDiv);
         
-        // Forzar reflow para la animación
-        messageDiv.offsetHeight;
+        requestAnimationFrame(() => {
+            messageDiv.style.transition = 'all 0.3s ease';
+            messageDiv.style.opacity = '1';
+            messageDiv.style.transform = 'translateY(0)';
+        });
         
-        // Hacer visible con animación
-        messageDiv.style.opacity = '1';
-        messageDiv.style.transform = 'translateY(0)';
-
-        // Si es mensaje del usuario, mostrar inmediatamente
-        if (isUser) {
-            contentDiv.innerHTML = this.formatMessage(text);
-        } else {
-            // Para mensajes del bot, usar efecto de escritura
-            await this.typeWriter(text, contentDiv);
-        }
-
         this.scrollToBottom();
     }
 
-    formatMessage(text) {
-        if (!text) return '';
+    addBotMessage(text, isError = false) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `message bot${isError ? ' error' : ''}`;
+        messageDiv.innerHTML = `<div class="message-content">${utils.formatMessage(text)}</div>`;
         
-        // Escapar HTML
-        text = text.replace(/&/g, '&amp;')
-                   .replace(/</g, '&lt;')
-                   .replace(/>/g, '&gt;');
+        // Animación de entrada suave
+        messageDiv.style.opacity = '0';
+        messageDiv.style.transform = 'translateY(20px)';
+        this.chatMessages.appendChild(messageDiv);
         
-        // Formatear markdown y elementos especiales
-        return text
-            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-            .replace(/\*(.*?)\*/g, '<em>$1</em>')
-            .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-            .replace(/^\s*[-*]\s+(.+)$/gm, '<li>$1</li>')
-            .replace(/S\/(\d+(\.\d{2})?)/g, '<span class="price">S/$1</span>')
-            .replace(/\n/g, '<br>')
-            .replace(/(^|\s)#([^\s#]+)/g, '$1<span class="hashtag">#$2</span>')
-            .replace(/:[a-zA-Z0-9_+-]+:/g, match => match); // Preservar emojis
+        requestAnimationFrame(() => {
+            messageDiv.style.transition = 'all 0.3s ease';
+            messageDiv.style.opacity = '1';
+            messageDiv.style.transform = 'translateY(0)';
+        });
+        
+        this.scrollToBottom();
+    }
+
+    async addBotMessageWithAnimation(text, isError = false) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `message bot${isError ? ' error' : ''}`;
+        
+        const contentDiv = document.createElement('div');
+        contentDiv.className = 'message-content';
+        messageDiv.appendChild(contentDiv);
+        
+        // Animación de entrada suave
+        messageDiv.style.opacity = '0';
+        messageDiv.style.transform = 'translateY(20px)';
+        this.chatMessages.appendChild(messageDiv);
+        
+        requestAnimationFrame(() => {
+            messageDiv.style.transition = 'all 0.3s ease';
+            messageDiv.style.opacity = '1';
+            messageDiv.style.transform = 'translateY(0)';
+        });
+        
+        // Esperar animación de entrada
+        await new Promise(resolve => setTimeout(resolve, 300));
+        
+        // Efecto de escritura optimizado (por palabras)
+        await this.typeWriterByWords(text, contentDiv);
+        
+        this.scrollToBottom();
+    }
+
+    async typeWriterByWords(text, element) {
+        const words = text.split(' ');
+        let currentText = '';
+        
+        for (let i = 0; i < words.length; i++) {
+            currentText += words[i];
+            
+            if (i < words.length - 1) {
+                currentText += ' ';
+            }
+            
+            // Usar textContent para evitar problemas de encoding
+            element.textContent = currentText;
+            
+            // Velocidad variable optimizada
+            const delay = words[i].length > 5 ? 80 : 50;
+            await new Promise(resolve => setTimeout(resolve, delay));
+            
+            this.scrollToBottom();
+        }
     }
 
     showTypingIndicator() {
@@ -301,20 +542,49 @@ class ChatAssistant {
             </div>
         `;
         
+        typingDiv.style.opacity = '0';
+        typingDiv.style.transform = 'translateY(20px)';
         this.chatMessages.appendChild(typingDiv);
+        
+        requestAnimationFrame(() => {
+            typingDiv.style.transition = 'all 0.3s ease';
+            typingDiv.style.opacity = '1';
+            typingDiv.style.transform = 'translateY(0)';
+        });
+        
         this.scrollToBottom();
     }
 
     hideTypingIndicator() {
         const typingIndicator = document.getElementById('typing-indicator');
         if (typingIndicator) {
-            typingIndicator.remove();
+            typingIndicator.style.transition = 'all 0.3s ease';
+            typingIndicator.style.opacity = '0';
+            typingIndicator.style.transform = 'translateY(-10px)';
+            
+            setTimeout(() => {
+                if (typingIndicator.parentNode) {
+                    typingIndicator.remove();
+                }
+            }, 300);
         }
     }
 
-    setInputState(enabled) {
-        this.userInput.disabled = !enabled;
-        this.sendBtn.disabled = !enabled;
+    updateSendButton(processing) {
+        const sendBtn = this.sendBtn;
+        const icon = sendBtn.querySelector('i');
+        
+        if (processing) {
+            sendBtn.classList.add('processing');
+            icon.className = 'fas fa-spinner fa-spin';
+            sendBtn.disabled = true;
+            sendBtn.setAttribute('aria-label', 'Procesando mensaje...');
+        } else {
+            sendBtn.classList.remove('processing');
+            icon.className = 'fas fa-paper-plane';
+            sendBtn.disabled = false;
+            sendBtn.setAttribute('aria-label', 'Enviar mensaje');
+        }
     }
 
     scrollToBottom() {
@@ -324,9 +594,44 @@ class ChatAssistant {
         });
     }
 
-    updateSuggestions(filter = "") {
-        const filteredSuggestions = this.suggestionsManager.filterSuggestions(filter);
-        this.quickSuggestions.innerHTML = this.suggestionsManager.generateHTML(filteredSuggestions);
+    updatePerformanceMetrics(responseTime, hasError) {
+        this.performanceMetrics.totalRequests++;
+        this.performanceMetrics.responsesTimes.push(responseTime);
+        
+        if (hasError) {
+            this.performanceMetrics.errorCount++;
+        }
+        
+        // Mantener solo las últimas 50 mediciones
+        if (this.performanceMetrics.responsesTimes.length > 50) {
+            this.performanceMetrics.responsesTimes = 
+                this.performanceMetrics.responsesTimes.slice(-50);
+        }
+    }
+
+    async showWelcomeMessage() {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        await this.addBotMessageWithAnimation('Hola! Soy tu asistente de Fashion Store. En que puedo ayudarte hoy?');
+    }
+
+    setupPerformanceMonitoring() {
+        // Health check periódico
+        setInterval(() => {
+            this.performHealthCheck();
+        }, 30000);
+    }
+
+    async performHealthCheck() {
+        try {
+            const response = await fetch(CONFIG.API_ENDPOINTS.HEALTH);
+            if (response.ok) {
+                this.connectionMonitor.markHealthy();
+            } else {
+                this.connectionMonitor.markUnhealthy();
+            }
+        } catch (error) {
+            this.connectionMonitor.markUnhealthy();
+        }
     }
 
     setupAccessibility() {
@@ -345,11 +650,10 @@ class ChatAssistant {
             mutations.forEach((mutation) => {
                 if (mutation.addedNodes.length) {
                     mutation.addedNodes.forEach((node) => {
-                        if (node.classList?.contains('message')) {
+                        if (node.classList?.contains('message') && !node.classList?.contains('typing')) {
                             const text = node.textContent;
-                            const role = node.getAttribute('role') || 'message';
-                            const announcement = `Nuevo ${role}: ${text}`;
-                            this.announceForScreenReader(announcement);
+                            const role = node.classList.contains('user') ? 'usuario' : 'asistente';
+                            this.announceForScreenReader(`Nuevo mensaje de ${role}: ${text}`);
                         }
                     });
                 }
@@ -384,8 +688,8 @@ class ChatAssistant {
 
 // Inicializar cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', () => {
-    const chatAssistant = new ChatAssistant();
-
+    new ChatAssistant();
+    
     // Service Worker para PWA
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js').catch(error => {

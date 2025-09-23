@@ -2,8 +2,8 @@
     "ofertas_activas": [
         {
             "id": "OFE001",
-            "titulo": "2x1 en Polos",
-            "descripcion": "Lleva 2 polos seleccionados y paga solo el de mayor valor. Incluye toda la colección de polos básicos y sport.",
+            "titulo": "🎯 2x1 en Polos",
+            "descripcion": "Lleva 2 polos seleccionados y paga solo el de mayor valor. Incluye toda la colección de polos básicos y sport. ✨",
             "tipo": "2x1",
             "fecha_inicio": "2025-09-01",
             "fecha_fin": "2025-09-30",
@@ -25,8 +25,8 @@
         },
         {
             "id": "OFE002",
-            "titulo": "30% OFF en Casacas",
-            "descripcion": "Descuento especial del 30% en todas las casacas de temporada. Incluye modelos nuevos y últimas unidades.",
+            "titulo": "🧥 30% OFF en Casacas",
+            "descripcion": "Descuento especial del 30% en todas las casacas de temporada. Incluye modelos nuevos y últimas unidades. 🔥",
             "tipo": "descuento_porcentaje",
             "fecha_inicio": "2025-09-10",
             "fecha_fin": "2025-09-20",
@@ -48,8 +48,8 @@
         },
         {
             "id": "OFE003",
-            "titulo": "3x2 en Jeans",
-            "descripcion": "Lleva 3 jeans y paga solo 2. Incluye toda la colección de jeans regulares y slim fit.",
+            "titulo": "👖 3x2 en Jeans",
+            "descripcion": "Lleva 3 jeans y paga solo 2. Incluye toda la colección de jeans regulares y slim fit. 💥",
             "tipo": "3x2",
             "fecha_inicio": "2025-09-15",
             "fecha_fin": "2025-09-25",

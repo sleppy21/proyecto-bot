@@ -93,16 +93,15 @@ class ChatEngine:
                 logger.debug(f"Cache hit for question: {question[:50]}...")
                 return cached_response
             
-            # Detectar intención
-            intent = self.intent_processor.detectar_intencion(question)
+            # Usar el nuevo procesador de intenciones limpio
+            result = self.intent_processor.procesar_mensaje(question)
             
-            # Procesar según la intención
-            if intent and intent.data.get('respuestas'):
-                # Respuestas conversacionales (saludo, despedida, etc.)
-                response = self._handle_conversational_intent(intent)
+            # Si el procesador encontró una intención específica, usar su respuesta
+            if result['confidence'] >= 0.8:
+                response = result
             else:
-                # Búsqueda contextual
-                response = self._search_contextual_response(question, intent)
+                # Búsqueda contextual para consultas más complejas
+                response = self._search_contextual_response(question, result.get('intent'))
             
             # Cachear la respuesta
             cache_service.set(cache_key, response)
@@ -117,20 +116,12 @@ class ChatEngine:
             self.stats['fallback_responses'] += 1
             
             return {
-                "answer": "Disculpa, estoy teniendo problemas técnicos. ¿Podrías reformular tu pregunta? 🤔",
+                "answer": "Disculpa, estoy teniendo problemas técnicos. ¿Podrías reformular tu pregunta?",
                 "confidence": 0.1,
                 "error": str(e) if config.DEBUG else None
             }
     
-    def _handle_conversational_intent(self, intent) -> Dict[str, Any]:
-        """Maneja intenciones conversacionales simples"""
-        response_text = random.choice(intent.data['respuestas'])
-        
-        return {
-            "answer": response_text,
-            "confidence": float(intent.similitud),
-            "intent": intent.intencion
-        }
+
     
     def _search_contextual_response(self, question: str, intent = None) -> Dict[str, Any]:
         """Busca una respuesta contextual basada en la pregunta"""
@@ -178,15 +169,15 @@ class ChatEngine:
         
         if not ofertas:
             return {
-                "answer": "En este momento no tenemos ofertas especiales, pero puedes consultar nuestros productos con los mejores precios siempre. ¿Te interesa alguna categoría en particular? 🛍️",
+                "answer": "En este momento no tenemos ofertas especiales, pero puedes consultar nuestros productos con los mejores precios siempre. 🛍️ ¿Te interesa alguna categoría en particular?",
                 "confidence": 0.8
             }
         
-        response = "🏷️ **Nuestras ofertas actuales:**\n\n"
+        response = "**🎉 Nuestras ofertas actuales:**\n\n"
         for oferta in ofertas:
             response += f"• **{oferta['titulo']}**\n"
             response += f"  {oferta['descripcion']}\n"
-            response += f"  📅 Válido: {oferta.get('validez', 'Consultar términos')}\n\n"
+            response += f"  Válido: {oferta.get('validez', 'Consultar términos')}\n\n"
         
         response += "¿Te interesa alguna oferta en particular? ¡Puedo darte más detalles! 😊"
         
@@ -208,11 +199,11 @@ class ChatEngine:
         
         if mentioned_products:
             producto = mentioned_products[0]  # Tomar el primero
-            response = f"💰 **{producto['nombre']}**\n\n"
+            response = f"**{producto['nombre']}**\n\n"
             response += f"Precio: **S/{producto['precio']:.2f}**\n"
-            response += f"📏 Tallas disponibles: {', '.join(producto['tallas'])}\n"
-            response += f"🎨 Colores: {', '.join(producto['colores'])}\n\n"
-            response += "¿Te gustaría conocer más detalles o ver otros productos similares? 🛍️"
+            response += f"Tallas disponibles: {', '.join(producto['tallas'])}\n"
+            response += f"Colores: {', '.join(producto['colores'])}\n\n"
+            response += "¿Te gustaría conocer más detalles o ver otros productos similares?"
             
             return {
                 "answer": response,
@@ -223,7 +214,7 @@ class ChatEngine:
         
         # Respuesta general sobre precios
         return {
-            "answer": "Nuestros precios van desde S/39.90 hasta S/259.90 dependiendo del producto. ¿Sobre qué producto específico te gustaría conocer el precio? Puedo ayudarte con camisetas, pantalones, casacas y más. 💰",
+            "answer": "Nuestros precios van desde S/39.90 hasta S/259.90 dependiendo del producto. ¿Sobre qué producto específico te gustaría conocer el precio? Puedo ayudarte con camisetas, pantalones, casacas y más.",
             "confidence": 0.7,
             "category": "productos"
         }
@@ -231,7 +222,7 @@ class ChatEngine:
     def _handle_size_query(self, question: str) -> Dict[str, Any]:
         """Maneja consultas sobre tallas"""
         return {
-            "answer": "📏 **Guía de Tallas:**\n\n**Prendas superiores:** S, M, L, XL\n**Pantalones:** 28, 30, 32, 34, 36\n\nPara ayudarte mejor, ¿podrías decirme qué tipo de prenda te interesa? Tengo información detallada sobre medidas específicas para cada producto. También ofrecemos servicio de ajustes sin costo adicional. 👕",
+            "answer": "**Guía de Tallas:**\n\n**Prendas superiores:** S, M, L, XL\n**Pantalones:** 28, 30, 32, 34, 36\n\nPara ayudarte mejor, ¿podrías decirme qué tipo de prenda te interesa? Tengo información detallada sobre medidas específicas para cada producto. También ofrecemos servicio de ajustes sin costo adicional.",
             "confidence": 0.8,
             "category": "productos"
         }
@@ -239,7 +230,7 @@ class ChatEngine:
     def _handle_location_query(self) -> Dict[str, Any]:
         """Maneja consultas sobre ubicación"""
         return {
-            "answer": "📍 **Nuestras tiendas:**\n\n🏬 **Tienda Principal**\nAv. Las Flores 123, Centro Comercial Plaza Mayor, Local 45, Lima\n\n✅ Facilidades:\n• Estacionamiento gratuito\n• Acceso para silla de ruedas\n• Probadores amplios\n• Wi-Fi gratuito\n\n¿Necesitas indicaciones específicas para llegar? 🚗",
+            "answer": "**📍 Nuestras tiendas:**\n\n**Tienda Principal**\nAv. Las Flores 123, Centro Comercial Plaza Mayor, Local 45, Lima\n\nFacilidades:\n• 🚗 Estacionamiento gratuito\n• ♿ Acceso para silla de ruedas\n• 👔 Probadores amplios\n• 📶 Wi-Fi gratuito\n\n¿Necesitas indicaciones específicas para llegar? 🗺️",
             "confidence": 0.9,
             "category": "tiendas"
         }
@@ -247,7 +238,7 @@ class ChatEngine:
     def _handle_schedule_query(self) -> Dict[str, Any]:
         """Maneja consultas sobre horarios"""
         return {
-            "answer": "⏰ **Horarios de atención:**\n\n🗓️ **Lunes a Sábado:** 10:00 AM - 9:00 PM\n🗓️ **Domingos:** 11:00 AM - 8:00 PM\n\n👥 **Horario preferencial** (adultos mayores y personas con discapacidad):\n10:00 AM - 11:00 AM todos los días\n\n¿Hay algún servicio específico por el que consultas? Algunos servicios como sastrería tienen horarios especiales. 🕒",
+            "answer": "**Horarios de atención:**\n\n**Lunes a Sábado:** 10:00 AM - 9:00 PM\n**Domingos:** 11:00 AM - 8:00 PM\n\n**Horario preferencial** (adultos mayores y personas con discapacidad):\n10:00 AM - 11:00 AM todos los días\n\n¿Hay algún servicio específico por el que consultas? Algunos servicios como sastrería tienen horarios especiales.",
             "confidence": 0.9,
             "category": "tiendas"
         }
@@ -255,7 +246,7 @@ class ChatEngine:
     def _handle_returns_query(self) -> Dict[str, Any]:
         """Maneja consultas sobre devoluciones"""
         return {
-            "answer": "🔄 **Política de Devoluciones:**\n\n✅ **Plazos:**\n• Tienda física: 15 días\n• Compras online: 30 días\n\n📋 **Requisitos:**\n• Ticket de compra\n• Prenda sin usar y con etiquetas\n• DNI del comprador\n\n💳 **Reembolso:** En la misma forma de pago original\n⚡ **Proceso express:** Máximo 20 minutos en tienda\n\n¿Necesitas hacer una devolución específica? ¡Puedo guiarte paso a paso! 🤝",
+            "answer": "**Política de Devoluciones:**\n\n**Plazos:**\n• Tienda física: 15 días\n• Compras online: 30 días\n\n**Requisitos:**\n• Ticket de compra\n• Prenda sin usar y con etiquetas\n• DNI del comprador\n\n**Reembolso:** En la misma forma de pago original\n**Proceso express:** Máximo 20 minutos en tienda\n\n¿Necesitas hacer una devolución específica? ¡Puedo guiarte paso a paso!",
             "confidence": 0.9,
             "category": "politicas"
         }
@@ -319,12 +310,12 @@ class ChatEngine:
             matches.sort(reverse=True, key=lambda x: x[0])
             best_product = matches[0][1]
             
-            response = f"🛍️ **{best_product['nombre']}**\n\n"
+            response = f"**{best_product['nombre']}**\n\n"
             response += f"{best_product['descripcion']}\n\n"
-            response += f"💰 Precio: **S/{best_product['precio']:.2f}**\n"
-            response += f"📏 Tallas: {', '.join(best_product['tallas'])}\n"
-            response += f"🎨 Colores: {', '.join(best_product['colores'])}\n\n"
-            response += "¿Te gustaría más información sobre este producto o ver otros similares? 😊"
+            response += f"Precio: **S/{best_product['precio']:.2f}**\n"
+            response += f"Tallas: {', '.join(best_product['tallas'])}\n"
+            response += f"Colores: {', '.join(best_product['colores'])}\n\n"
+            response += "¿Te gustaría más información sobre este producto o ver otros similares?"
             
             return {
                 "answer": response,
@@ -338,9 +329,9 @@ class ChatEngine:
     def _generate_fallback_response(self, question: str) -> Dict[str, Any]:
         """Genera una respuesta de fallback inteligente"""
         fallback_responses = [
-            "Interesante pregunta. Para ayudarte mejor, ¿podrías ser más específico? Por ejemplo, ¿buscas información sobre productos, precios, tallas o servicios? 🤔",
-            "Me gustaría darte la mejor respuesta. ¿Podrías reformular tu pregunta? Puedo ayudarte con nuestro catálogo, ofertas, ubicación, horarios y más. 💭",
-            "¡Estoy aquí para ayudarte! ¿Te interesa consultar sobre alguno de estos temas: productos, ofertas, devoluciones, ubicación o horarios? 🎯"
+            "Interesante pregunta. Para ayudarte mejor, ¿podrías ser más específico? Por ejemplo, ¿buscas información sobre productos, precios, tallas o servicios?",
+            "Me gustaría darte la mejor respuesta. ¿Podrías reformular tu pregunta? Puedo ayudarte con nuestro catálogo, ofertas, ubicación, horarios y más.",
+            "¡Estoy aquí para ayudarte! ¿Te interesa consultar sobre alguno de estos temas: productos, ofertas, devoluciones, ubicación o horarios?"
         ]
         
         return {

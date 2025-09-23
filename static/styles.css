@@ -166,6 +166,15 @@ body {
         rgba(255,255,255,0.02) 0%, 
         rgba(255,255,255,0.05) 100%
     );
+    
+    /* Ocultar barra de desplazamiento pero mantener funcionalidad */
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none; /* Internet Explorer 10+ */
+}
+
+/* Webkit browsers (Chrome, Safari, Edge) */
+.chat-messages::-webkit-scrollbar {
+    display: none;
 }
 
 /* Estilo de mensajes mejorado */
@@ -251,27 +260,202 @@ body {
     outline: none;
 }
 
-#send-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 24px;
+/* Botón de envío circular mejorado */
+.send-button {
+    position: relative;
+    width: 50px;
+    height: 50px;
     background: var(--accent);
     color: #fff;
     border: none;
-    border-radius: 999px;
+    border-radius: 50%;
     cursor: pointer;
-    font-weight: 500;
-    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+    box-shadow: var(--shadow-soft);
+    overflow: hidden;
 }
 
-#send-btn:hover {
+.send-button:hover {
     background: var(--accent-600);
-    transform: translateY(-1px);
+    transform: translateY(-2px) scale(1.05);
+    box-shadow: var(--shadow-1);
 }
 
-#send-btn:active {
-    transform: scale(0.98);
+.send-button:active {
+    transform: translateY(0) scale(0.95);
+}
+
+.send-button.processing {
+    background: var(--error);
+    animation: pulse-processing 2s infinite;
+}
+
+.send-button.processing:hover {
+    background: #dc2626;
+    transform: translateY(-2px) scale(1.05);
+}
+
+/* Iconos dentro del botón */
+.send-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+    font-size: 1.1rem;
+}
+
+.send-button.processing .send-icon {
+    transform: rotate(45deg);
+}
+
+/* Animación de procesamiento */
+.processing-animation {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.send-button.processing .processing-animation {
+    opacity: 1;
+}
+
+.send-button.processing .send-icon {
+    opacity: 0;
+}
+
+.spinner {
+    width: 20px;
+    height: 20px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top: 2px solid #fff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+/* Animaciones */
+@keyframes pulse-processing {
+    0% { 
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+    }
+    70% { 
+        box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+    }
+    100% { 
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+    }
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* Notificaciones de conexión */
+.connection-notification {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    padding: 12px 20px;
+    border-radius: var(--radius-md);
+    color: white;
+    font-weight: 500;
+    z-index: 1000;
+    box-shadow: var(--shadow-1);
+    transform: translateX(100%);
+    transition: transform 0.3s ease;
+    animation: slideIn 0.3s ease forwards;
+}
+
+.connection-notification.success {
+    background: var(--success);
+}
+
+.connection-notification.error {
+    background: var(--error);
+}
+
+.connection-notification.warning {
+    background: var(--warning);
+}
+
+.connection-notification.fade-out {
+    animation: slideOut 0.3s ease forwards;
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateX(100%);
+    }
+    to {
+        transform: translateX(0);
+    }
+}
+
+@keyframes slideOut {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(100%);
+    }
+}
+
+/* Mejoras de performance y animaciones */
+.message {
+    will-change: transform, opacity;
+    transform: translateZ(0); /* Force hardware acceleration */
+}
+
+.send-button {
+    will-change: transform, background-color;
+}
+
+/* Lazy loading placeholder */
+.lazy-loading {
+    background: linear-gradient(90deg, 
+        rgba(var(--accent), 0.1) 0%, 
+        rgba(var(--accent), 0.2) 50%, 
+        rgba(var(--accent), 0.1) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+
+/* Optimizaciones de scroll */
+.chat-messages {
+    contain: layout style paint;
+    overflow-anchor: auto;
+}
+
+/* Mejoras de accesibilidad y performance */
+@media (prefers-reduced-motion: reduce) {
+    .connection-notification {
+        animation: none;
+        transform: translateX(0);
+    }
+    
+    .lazy-loading {
+        animation: none;
+    }
+    
+    .send-button {
+        transition: none;
+    }
+}
+
+/* Dark mode optimizations */
+[data-theme="dark"] .connection-notification {
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
 }
 
 /* Sugerencias mejoradas */
@@ -283,7 +467,7 @@ body {
 }
 
 .suggestion-chip {
-    background: rgba(238,242,255,0.5);
+    background: rgba(238, 242, 255, 0);
     color: var(--accent);
     padding: 8px 16px;
     border-radius: 999px;
@@ -328,12 +512,18 @@ body {
         max-width: 90%;
     }
 
-    #send-btn span {
-        display: none;
+    .send-button {
+        width: 45px;
+        height: 45px;
     }
 
-    #send-btn {
-        padding: 12px;
+    .send-icon {
+        font-size: 1rem;
+    }
+
+    .spinner {
+        width: 18px;
+        height: 18px;
     }
 }
 
@@ -381,4 +571,8 @@ body {
 @keyframes typingBounce {
     0%, 60%, 100% { transform: translateY(0); opacity: 0.6; }
     30% { transform: translateY(-6px); opacity: 1; }
+}
+
+html, body {
+  overflow: hidden;
 }
